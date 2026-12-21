@@ -53,7 +53,7 @@ int main(int argc, char** argv) {
         run(2500); show("2.5 s later");
         for (int i = 0; i < 4; i++) { face.onTouch(); run(200); } show("4 quick taps");
         run(3000); show("3 s later");
-        for (int i = 0; i < 10; i++) { face.onTouch(); run(150); } show("10 quick taps (poked)");
+        for (int i = 0; i < 15; i++) { face.onTouch(); run(150); } show("15 quick taps (poked)");
         run(1600); show("1.6 s later");
         run(2200); show("2.2 s more");
         run(SLEEP_TIMEOUT_MS + 1000); show("idle past sleep timeout");

@@ -86,6 +86,7 @@
 #define NVS_KEY_TIME_FMT        "time_fmt"
 #define NVS_KEY_DISPLAY_FLIP    "disp_flip"
 #define NVS_KEY_SLEEP_TIMEOUT   "sleep_to"
+#define NVS_KEY_AUTO_CYCLE      "auto_cyc"
 #define NVS_KEY_CLOCK_MODE      "clock_mode"
 #define NVS_KEY_EYE_STYLE       "eye_style"
 #define NVS_KEY_HAPPINESS       "happiness"

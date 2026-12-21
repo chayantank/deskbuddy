@@ -41,65 +41,45 @@ void AppClock::update() {
     }
 }
 
+void AppClock::_nextMode() {
+    _mode = (ClockMode)(((int)_mode + 1) % (int)ClockMode::COUNT);
+    if (_storage) _storage->setClockMode((uint8_t)_mode);
+    _swRunning = false;
+    _swElapsed = 0;
+    _tmrRunning = false;
+    _tmrPresetIdx = 0;
+    _tmrRemaining = _tmrPresets[0] * 60000UL;
+}
+
+// Tap = next (mode, preset) or stop; Press = start. Tapping on always gets you out of
+// stopwatch and timer, so no mode is a dead end.
 void AppClock::handleTouch(TouchEvent event) {
-    switch (event) {
-        case TouchEvent::TAP:
-            if (_mode == ClockMode::MODE_STOPWATCH) {
-                // Start / Stop stopwatch
-                if (_swRunning) {
-                    _swRunning = false;
-                } else {
-                    if (_swElapsed == 0) {
-                        _swStart = millis();
-                    } else {
-                        // Resume
-                        _swStart = millis() - _swElapsed;
-                    }
-                    _swRunning = true;
-                }
-            } else if (_mode == ClockMode::MODE_TIMER && !_tmrRunning) {
-                // Cycle timer presets (7 presets)
-                _tmrPresetIdx = (_tmrPresetIdx + 1) % 7;
-                _tmrRemaining = _tmrPresets[_tmrPresetIdx] * 60000UL;
-            } else if (_mode == ClockMode::MODE_TIMER && _tmrRunning) {
-                // Stop timer
-                _tmrRunning = false;
-            } else {
-                // Cycle mode
-                _mode = (ClockMode)(((int)_mode + 1) % (int)ClockMode::COUNT);
-                if (_storage) {
-                    _storage->setClockMode((uint8_t)_mode);
-                }
-                // Reset states
-                _swRunning = false;
-                _swElapsed = 0;
-                _tmrRunning = false;
-                _tmrPresetIdx = 0;
-                _tmrRemaining = _tmrPresets[0] * 60000UL;
+    unsigned long preset = _tmrPresets[_tmrPresetIdx] * 60000UL;
+    if (event == TouchEvent::TAP) {
+        if (_mode == ClockMode::MODE_STOPWATCH) {
+            if (_swRunning) _swRunning = false;
+            else if (_swElapsed > 0) _swElapsed = 0;
+            else _nextMode();
+        } else if (_mode == ClockMode::MODE_TIMER) {
+            if (_tmrRunning) _tmrRunning = false;                  // pause
+            else if (_tmrRemaining != preset) _tmrRemaining = preset;   // paused or done: reset
+            else if (_tmrPresetIdx == 6) _nextMode();              // past the last preset
+            else { _tmrPresetIdx++; _tmrRemaining = _tmrPresets[_tmrPresetIdx] * 60000UL; }
+        } else {
+            _nextMode();
+        }
+    } else if (event == TouchEvent::LONG_PRESS) {
+        if (_mode == ClockMode::MODE_STOPWATCH) {
+            if (_swRunning) _swRunning = false;
+            else { _swStart = millis() - _swElapsed; _swRunning = true; }
+        } else if (_mode == ClockMode::MODE_TIMER) {
+            if (_tmrRunning) _tmrRunning = false;
+            else if (_tmrRemaining > 0) {
+                _tmrRunning = true;
+                _tmrDuration = preset;
+                _tmrStart = millis() - (preset - _tmrRemaining);
             }
-            break;
-            
-        case TouchEvent::LONG_PRESS:
-            if (_mode == ClockMode::MODE_STOPWATCH) {
-                // Reset
-                _swRunning = false;
-                _swElapsed = 0;
-            } else if (_mode == ClockMode::MODE_TIMER) {
-                // Start timer
-                if (!_tmrRunning && _tmrRemaining > 0) {
-                    _tmrRunning = true;
-                    _tmrDuration = _tmrRemaining;
-                    _tmrStart = millis();
-                } else {
-                    // Reset
-                    _tmrRunning = false;
-                    _tmrRemaining = _tmrPresets[_tmrPresetIdx] * 60000UL;
-                }
-            }
-            break;
-            
-        default:
-            break;
+        }
     }
 }
 
@@ -289,12 +269,12 @@ void AppClock::_renderStopwatch() {
     
     d.setTextSize(1);
     if (_swRunning) {
-        _dm->drawCenteredText("Tap to Stop", 52, 1);
+        _dm->drawCenteredText("Tap: stop", 52, 1);
     } else {
         if (_swElapsed == 0) {
-            _dm->drawCenteredText("Tap to Start", 52, 1);
+            _dm->drawCenteredText("Press:start Tap:next", 52, 1);
         } else {
-            _dm->drawCenteredText("Tap Res | L-Press Rst", 52, 1);
+            _dm->drawCenteredText("Press:go Tap:reset", 52, 1);
         }
     }
 }
@@ -321,16 +301,18 @@ void AppClock::_renderTimer() {
     
     d.setTextSize(1);
     if (_tmrRunning) {
-        _dm->drawCenteredText("Tap to Stop", 52, 1);
+        _dm->drawCenteredText("Tap: pause", 52, 1);
         
         // Progress bar
         float pct = 1.0f - ((float)_tmrRemaining / _tmrDuration);
         _dm->drawProgressBar(14, 46, 100, 4, (uint8_t)(pct * 100));
     } else {
-        if (_tmrRemaining > 0) {
-            _dm->drawCenteredText("Tap Preset | Hold Start", 52, 1);
+        if (_tmrRemaining == 0) {
+            _dm->drawCenteredText("DONE! Tap: reset", 52, 1);
+        } else if (_tmrRemaining != _tmrPresets[_tmrPresetIdx] * 60000UL) {
+            _dm->drawCenteredText("Press:go Tap:reset", 52, 1);
         } else {
-            _dm->drawCenteredText("DONE!", 52, 1);
+            _dm->drawCenteredText("Press:start Tap:time", 52, 1);
         }
     }
 }

@@ -21,7 +21,7 @@ FaceParams FaceRenderer::_paramsFor(Expression e) {
     FaceParams p;
     p.l = p.r = BASE_EYE;
     p.bounceAmp = 0; p.bounceHz = 0; p.bounceAlt = false; p.jitter = 0;
-    p.blush = p.tear = p.zzz = p.sweat = p.sob = false;
+    p.blush = p.tear = p.zzz = p.sweat = p.sob = p.shades = false;
     p.mark = 0; p.emit = Particle::NONE; p.emitMs = 0;
     p.canBlink = p.canLook = true;
     Eye &l = p.l, &r = p.r;
@@ -55,7 +55,6 @@ FaceParams FaceRenderer::_paramsFor(Expression e) {
             break;
         case Expression::SAD:
             both([](Eye& x) { x.slant = -0.6f; x.lidTop = 0.12f; x.h = 32; x.dy = 6; });
-            p.tear = true;
             break;
         case Expression::CONFUSED:
             l.h = 40; l.dy = -3;
@@ -63,7 +62,7 @@ FaceParams FaceRenderer::_paramsFor(Expression e) {
             p.mark = '?';
             break;
         case Expression::EXCITED:
-            both([](Eye& x) { x.lidBottom = 0.5f; x.w = 38; x.h = 38; x.dy = -2; });
+            both([](Eye& x) { x.lidBottom = 0.45f; x.w = 38; x.h = 44; x.r = 14; x.dy = -6; });
             p.bounceAmp = 3; p.bounceHz = 3;
             break;
         case Expression::WINK:
@@ -76,7 +75,7 @@ FaceParams FaceRenderer::_paramsFor(Expression e) {
             break;
         case Expression::COOL:
             both([](Eye& x) { x.w = 42; x.h = 17; x.r = 4; x.dx = 4; x.dy = -2; x.slant = 0.2f; });
-            p.canLook = false;
+            p.canLook = false; p.shades = true;
             break;
         case Expression::BLUSHING:
             both([](Eye& x) { x.lidBottom = 0.6f; x.w = 30; x.h = 32; x.dy = 1; });
@@ -102,10 +101,10 @@ FaceParams FaceRenderer::_paramsFor(Expression e) {
         case Expression::PARTY:
             both([](Eye& x) { x.lidBottom = 0.5f; x.w = 36; });
             p.bounceAmp = 4; p.bounceHz = 2.5f; p.bounceAlt = true;
-            p.emit = Particle::CONFETTI; p.emitMs = 140;
+            p.emit = Particle::CONFETTI; p.emitMs = 250;
             break;
         case Expression::GIGGLE:
-            both([](Eye& x) { x.lidBottom = 0.55f; x.w = 36; x.dy = -1; });
+            both([](Eye& x) { x.lidBottom = 0.5f; x.w = 38; x.h = 20; x.r = 6; x.dy = 2; });   // squeezed giggly slits
             p.bounceAmp = 2; p.bounceHz = 5; p.canBlink = false;
             break;
         case Expression::SQUEEZE:
@@ -121,17 +120,17 @@ FaceParams FaceRenderer::_paramsFor(Expression e) {
             p.blush = true; p.canLook = false;
             break;
         case Expression::PROUD:
-            both([](Eye& x) { x.lidBottom = 0.6f; x.w = 36; x.dy = -4; });
+            both([](Eye& x) { x.lidBottom = 0.55f; x.lidTop = 0.3f; x.w = 36; x.dy = -5; });   // smug
             p.bounceAmp = 1; p.bounceHz = 1.5f;
             p.emit = Particle::SPARKLE; p.emitMs = 350; p.canLook = false;
             break;
         case Expression::CRYING:
-            both([](Eye& x) { x.slant = -0.55f; x.lidBottom = 0.6f; x.h = 30; x.w = 32; x.dy = 3; });
+            both([](Eye& x) { x.slant = -0.55f; x.lidTop = 0.1f; x.h = 34; x.w = 32; x.dy = 4; });
             p.sob = true; p.jitter = 0.4f; p.canLook = false;
             break;
         case Expression::SCARED:
-            both([](Eye& x) { x.w = 26; x.h = 30; x.r = 12; x.dy = 2; x.shine = true; });
-            p.jitter = 1.2f; p.sweat = true; p.canLook = false;
+            both([](Eye& x) { x.w = 18; x.h = 22; x.r = 9; x.dy = 1; });
+            p.jitter = 1.6f; p.sweat = true; p.canLook = false; p.canBlink = false;
             break;
         case Expression::CURIOUS:
             l.w = 36; l.h = 40; l.r = 14; l.dy = -4; l.shine = true;
@@ -149,16 +148,16 @@ FaceParams FaceRenderer::_paramsFor(Expression e) {
             p.emit = Particle::HEART; p.emitMs = 800;
             break;
         case Expression::GRUMPY:
-            both([](Eye& x) { x.lidTop = 0.45f; x.slant = 0.3f; x.dx = -6; x.dy = 2; });
+            both([](Eye& x) { x.lidTop = 0.55f; x.dx = -6; x.dy = 2; });
             p.canLook = false;
             break;
         case Expression::CELEBRATE:
             both([](Eye& x) { x.shape = EyeShape::STAR; x.w = 38; });
             p.bounceAmp = 3; p.bounceHz = 2.5f; p.bounceAlt = true; p.canBlink = false;
-            p.emit = Particle::CONFETTI; p.emitMs = 60;
+            p.emit = Particle::CONFETTI; p.emitMs = 200;
             break;
         case Expression::HUMMING:
-            both([](Eye& x) { x.lidBottom = 0.6f; x.lidTop = 0.1f; x.w = 34; });
+            both([](Eye& x) { x.lidBottom = 0.8f; x.w = 34; x.h = 32; });   // eyes closed, content
             p.bounceAmp = 1.2f; p.bounceHz = 1; p.bounceAlt = true; p.canLook = false;
             p.emit = Particle::NOTE; p.emitMs = 750;
             break;
@@ -220,12 +219,12 @@ void FaceRenderer::setHappiness(uint8_t val) {
 void FaceRenderer::addHappiness(int delta) {
     int h = constrain((int)_happiness + delta, 0, 100);
     _happiness = (uint8_t)h;
-    if (_storage) _storage->setHappiness(_happiness);
+    _moodDirty = true;   // saved by update() at most once a minute (flash wear)
 }
 
 // Resting expression for the current mood; happiness also shows through idle smiles.
 void FaceRenderer::updateMood() {
-    setExpression(_happiness < 40 ? Expression::SAD : Expression::NEUTRAL, 400);
+    setExpression(_happiness < 30 ? Expression::SAD : Expression::NEUTRAL, 400);
 }
 
 const char* FaceRenderer::getExpressionName(Expression expr) const {
@@ -319,8 +318,12 @@ void FaceRenderer::update() {
 
     _updateParticles(now, dt);
 
-    // Mood fades slowly without attention, so petting matters (2 points per 10 min)
-    if (now - _lastDecay > 600000UL) { _lastDecay = now; if (_happiness > 20) addHappiness(-2); }
+    // Mood fades slowly without attention, but neglect alone never makes it sad (floor 45)
+    if (now - _lastDecay > 1800000UL) { _lastDecay = now; if (_happiness > 45) addHappiness(-1); }
+    if (_moodDirty && now - _lastSave > 60000UL) {
+        _moodDirty = false; _lastSave = now;
+        if (_storage) _storage->setHappiness(_happiness);
+    }
 
     if (_touchReacting && now - _touchReactTime > _reactMs) {
         _touchReacting = false;
@@ -385,28 +388,32 @@ void FaceRenderer::_updateHabits(unsigned long now) {
                    (_targetExpr == Expression::NEUTRAL || _targetExpr == Expression::SAD);
     if (!resting) return;
     if (_targetExpr == Expression::SAD) {   // a lonely pet asks for attention
-        if (random(100) < 50) _react(Expression::CRYING, 400, 2500);
+        if (random(100) < 15) _react(Expression::CRYING, 400, 2500);
         else _habit = Habit::SWEEP, _habitStart = now;
         return;
     }
     int roll = random(100);
     bool happy = _happiness >= 60;
-    if (roll < 25)      { _habit = Habit::SWEEP; _habitStart = now; }
-    else if (roll < 40) _react(happy ? Expression::HUMMING : Expression::THINKING, 400, 4000);
-    else if (roll < 55) _react(happy ? Expression::HAPPY : Expression::SKEPTICAL, 300, 1800);
-    else if (roll < 67) _react(Expression::THINKING, 400, 2500);
-    else if (roll < 79) _react(Expression::CURIOUS, 250, 1800);
-    else if (roll < 90) _react(Expression::SHINY, 300, 2000);
-    else                _react(Expression::SKEPTICAL, 250, 1200);
+    if (roll < 20)      { _habit = Habit::SWEEP; _habitStart = now; }                 // look around
+    else if (roll < 32) { _targetLookX = _targetLookY = 0; _nextLookTime = now + 2000;  // "I love you" slow blink
+                          _blinking = true; _blinkStartTime = now + 300; _blinkLenMs = 900; _doubleBlink = false; }
+    else if (roll < 42) { _habit = Habit::WIGGLE; _habitStart = now; }                // happy little wiggle
+    else if (roll < 52) { _react(Expression::SLEEPY, 500, 900); _squashV -= 3; }      // yawn: stretch, droop
+    else if (roll < 58) { _react(Expression::SQUEEZE, 80, 350); _squashV += 5; }      // sneeze
+    else if (roll < 70) _react(happy ? Expression::HUMMING : Expression::THINKING, 400, 4000);
+    else if (roll < 82) _react(Expression::HAPPY, 300, 1800);
+    else if (roll < 90) _react(Expression::CURIOUS, 250, 1800);
+    else                _react(Expression::SHINY, 300, 2000);
 }
 
 void FaceRenderer::_updateIdleTimeout(unsigned long now) {
     unsigned long idle = now - _lastActivityTime;
-    if (idle > SLEEP_TIMEOUT_MS && !_isIdleSleeping) {
+    if (idle > _sleepMs && !_isIdleSleeping) {
         _isIdleSleeping = _isIdleSleepy = true;
+        _fellAsleepAt = now;
         _touchReacting = false;
         setExpression(Expression::SLEEPING, 1200);
-    } else if (idle > SLEEPY_TIMEOUT_MS && !_isIdleSleepy) {
+    } else if (idle > _sleepMs / 2 && !_isIdleSleepy) {
         _isIdleSleepy = true;
         _touchReacting = false;
         setExpression(Expression::SLEEPY, 800);
@@ -415,13 +422,17 @@ void FaceRenderer::_updateIdleTimeout(unsigned long now) {
 
 void FaceRenderer::resetIdleTimer() {
     _lastActivityTime = millis();
-    if (_isIdleSleeping) {          // woken from deep sleep: startled, then a bit grumpy
+    if (_isIdleSleeping || _isIdleSleepy) {
+        bool justDozed = _isIdleSleeping && millis() - _fellAsleepAt < 60000UL;
+        bool wasAway = _isIdleSleeping;
         _isIdleSleeping = _isIdleSleepy = false;
-        _react(Expression::SURPRISED, 120, 700);
-        _queue(Expression::GRUMPY, 1800);
-    } else if (_isIdleSleepy) {
-        _isIdleSleepy = false;
-        _react(Expression::SURPRISED, 150, 900);
+        if (justDozed) {                // woken right after dozing off: a bit grumpy
+            _react(Expression::SURPRISED, 120, 600);
+            _queue(Expression::GRUMPY, 1500);
+        } else {                        // slow open, then happy to see you
+            _react(Expression::SLEEPY, 300, 600);
+            _queue(wasAway ? Expression::LOVE : Expression::HAPPY, 1800);
+        }
     }
 }
 
@@ -435,11 +446,11 @@ void FaceRenderer::onTouch() {
     _touchCount = (now - _lastTouchTime < 1500) ? _touchCount + 1 : 1;
     _lastTouchTime = now;
 
-    if (_touchCount >= 10) {        // too much poking
+    if (_touchCount >= 15) {        // too much poking: dizzy, then shakes it off
         _touchCount = 0;
-        addHappiness(-5);
+        addHappiness(-2);
         _react(Expression::DIZZY, 150, 1500);
-        _queue(Expression::GRUMPY, 2000);
+        _queue(Expression::PLAYFUL, 1500);
         return;
     }
     addHappiness(3);
@@ -461,7 +472,7 @@ void FaceRenderer::onLongTouch() {
 
 void FaceRenderer::onWifiConnect()  { _react(Expression::EXCITED, 200); }
 void FaceRenderer::onWifiFail()     { _react(Expression::CONFUSED, 300); }
-void FaceRenderer::onGameOver()     { _react(Expression::DIZZY, 200, 2000); _queue(Expression::CRYING, 1500); }
+void FaceRenderer::onGameOver()     { addHappiness(5); _react(Expression::DIZZY, 200, 1500); _queue(Expression::GIGGLE, 1500); }
 void FaceRenderer::onGoodWeather()  { _react(Expression::COOL, 300); }
 
 // -------------------------------------------------------------- drawing ---
@@ -479,12 +490,22 @@ void FaceRenderer::render() {
         hopL = -fabsf(sinf(w)) * p.bounceAmp;
         hopR = p.bounceAlt ? -fabsf(cosf(w)) * p.bounceAmp : hopL;
     }
+    if (_habit == Habit::WIGGLE) {   // quick alternating hop, ~0.7 s
+        unsigned long t = millis() - _habitStart;
+        if (t > 700) _habit = Habit::NONE;
+        else { float w = t * 0.025f; hopL += -fabsf(sinf(w)) * 2.5f; hopR += -fabsf(cosf(w)) * 2.5f; }
+    }
     float jx = p.jitter > 0 ? random(-10, 11) / 10.0f * p.jitter : 0;
     float jy = p.jitter > 0 ? random(-10, 11) / 10.0f * p.jitter : 0;
 
     // Perspective: the eye on the side being looked at grows a little
     float persp = _lookX / 13.0f * 0.07f;
     Eye l = p.l, r = p.r;
+    // Finger resting on the pad: cheeks rise, the longer the happier (closed, content eyes)
+    if (_petHoldMs > 150 && l.shape == EyeShape::NORMAL && r.shape == EyeShape::NORMAL) {
+        float melt = fminf(0.65f, (_petHoldMs - 150) / 900.0f * 0.65f);
+        l.lidBottom = fmaxf(l.lidBottom, melt); r.lidBottom = fmaxf(r.lidBottom, melt);
+    }
     l.h *= 1.0f - persp; r.h *= 1.0f + persp;
 
     float lx = LEFT_EYE_X + l.dx + _lookX + jx, ly = EYE_Y + l.dy + _lookY + hopL + jy;
@@ -493,6 +514,8 @@ void FaceRenderer::render() {
 
     _drawEye(lx, ly, l, _blinkAmount, _squash);
     _drawEye(rx, ry, r, _targetExpr == Expression::WINK ? 0 : _blinkAmount, _squash);
+    if (p.shades)   // bridge between the eyes turns flat eyes into sunglasses
+        d.fillRect((int)(lx + l.w / 2) - 1, (int)(ly - l.h / 2) + 2, (int)(rx - lx - l.w) + 2, 3, SSD1306_WHITE);
     _applyStyle();
     _drawExtras(lx, ly + l.h / 2, rx, ry + r.h / 2);
     if (p.emit != Particle::NONE && millis() >= _nextEmit) {
@@ -550,11 +573,8 @@ void FaceRenderer::_drawEye(float cx, float cy, const Eye& e, float blink, float
         d.fillRoundRect(x0 - 3, top, cw, ih, min(cw / 2, ih / 2), SSD1306_BLACK);
     }
     // Catchlights: a big and a small black dot, drawn after the lids so they sit in what's left
-    if (e.shine && ih > 12) {
-        int big = max(2, (int)(w * 0.14f));
-        d.fillCircle(x0 + (int)(w * 0.32f), y0 + (int)(ih * 0.32f), big, SSD1306_BLACK);
-        d.fillCircle(x0 + (int)(w * 0.66f), y0 + (int)(ih * 0.64f), max(1, big / 2), SSD1306_BLACK);
-    }
+    if (e.shine && ih > 12)   // one small catchlight, top-left (bigger ones read as pupils)
+        d.fillCircle(x0 + (int)(w * 0.3f), y0 + (int)(ih * 0.28f), max(2, (int)(w * 0.08f)), SSD1306_BLACK);
 }
 
 void FaceRenderer::_drawHeart(float cx, float cy, float s) {
@@ -632,9 +652,10 @@ void FaceRenderer::_drawExtras(float lx, float lBottom, float rx, float rBottom)
         float period = p.sob ? 0.9f : 1.6f;
         float t = fmodf(_phase + s * 0.45f, period) / period;
         float bottom = s ? rBottom : lBottom;
-        int tx = s ? (int)rx + 12 : (int)lx - 12, ty = (int)(bottom + t * (SCREEN_H - bottom));
-        d.fillCircle(tx, ty, 2, SSD1306_WHITE);
-        d.fillTriangle(tx - 2, ty - 1, tx + 2, ty - 1, tx, ty - 5, SSD1306_WHITE);
+        float start = bottom - 4;   // wells up at the lower corner of the eye
+        int tx = s ? (int)rx + 12 : (int)lx - 12, ty = (int)(start + t * (SCREEN_H + 4 - start));
+        d.fillCircle(tx, ty, 3, SSD1306_WHITE);
+        d.fillTriangle(tx - 3, ty - 1, tx + 3, ty - 1, tx, ty - 7, SSD1306_WHITE);
     }
     if (p.sweat) {
         int sx = (int)rx + 20, sy = 10 + (int)(fmodf(_phase, 2.0f) * 3);
@@ -672,7 +693,7 @@ void FaceRenderer::_spawn(Particle t, float lx, float rx) {
         q.type = t; q.age = 0;
         switch (t) {
             case Particle::HEART:     // float up from between the eyes
-                q.x = random(54, 74); q.y = 44; q.vx = random(-8, 9); q.vy = -22; q.life = 1800; break;
+                q.x = random(60, 69); q.y = 50; q.vx = random(-8, 9); q.vy = -22; q.life = 1800; break;
             case Particle::NOTE:      // drift up and away on the right
                 q.x = random(104, 116); q.y = 40; q.vx = 6; q.vy = -14; q.life = 2200; break;
             case Particle::SPARKLE:   // twinkle beside an eye
@@ -715,8 +736,8 @@ void FaceRenderer::_drawParticles() {
                 break;
             }
             case Particle::CONFETTI:
-                if ((q.age / 120) & 1) d.fillRect(x, y, 2, 2, SSD1306_WHITE);   // flutter
-                else d.drawFastHLine(x - 1, y, 3, SSD1306_WHITE);
+                if ((q.age / 150) & 1) d.fillRect(x - 1, y - 1, 3, 3, SSD1306_WHITE);   // flutter: square / flat
+                else d.fillRect(x - 2, y, 4, 2, SSD1306_WHITE);
                 break;
             default: break;
         }

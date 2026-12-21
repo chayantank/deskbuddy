@@ -27,6 +27,10 @@ public:
     void handleTouch(TouchEvent event);
     
 private:
+    void _nextMode();
+public:
+    bool isBusy() const { return _swRunning || _tmrRunning; }   // stopwatch or timer running
+private:
     DisplayManager* _dm = nullptr;
     TimeService* _time = nullptr;
     Storage* _storage = nullptr;

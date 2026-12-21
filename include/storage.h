@@ -52,6 +52,8 @@ public:
     void setTimezoneOffset(int32_t offsetSec);
     uint32_t getSleepTimeout();
     void setSleepTimeout(uint32_t ms);
+    bool getAutoCycle();
+    void setAutoCycle(bool on);
     uint8_t getClockMode();
     void setClockMode(uint8_t mode);
     uint8_t getEyeStyle();

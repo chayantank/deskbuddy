@@ -88,7 +88,7 @@ One touch pad, three gestures. They mean the same thing on every screen:
 
 A small ring in the top-right corner fills while you hold, so you can see which one you'll get. It thickens once letting go would mean "select".
 
-- **Face:** tap to pet it (tap fast for hearts, but don't overdo it), hold-and-release for the menu, keep holding for a long pet.
+- **Face:** any touch pets it (tap fast for hearts; rest your finger and its eyes melt happily). Keep holding 1.5 s to open the menu.
 - **Menu:** tap = next app, hold-and-release = open it, keep holding = back to the face. It returns to the face by itself after 10 s.
 - **Clock / Weather / Info / Server:** tap = next mode or view (stopwatch start/stop, forecast, info category, refresh), hold-and-release = that screen's action (reset, start timer, refresh).
 - **Games:** in a game, the touch counts the moment your finger lands; keep holding to leave the game.

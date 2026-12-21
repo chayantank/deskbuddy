@@ -94,7 +94,12 @@ void drawHoldRing() {
     float p = min(1.0f, (float)held / TOUCH_HOLD_MS);
     d.fillCircle(cx, cy, r + 2, SSD1306_BLACK);
     d.drawCircle(cx, cy, r, SSD1306_WHITE);
-    if (held >= TOUCH_LONG_PRESS_MS) d.drawCircle(cx, cy, r - 1, SSD1306_WHITE);
+    bool onFace = g_currentApp == AppID::FACE && !g_menu.isActive();
+    if (held >= TOUCH_LONG_PRESS_MS && !onFace) d.drawCircle(cx, cy, r - 1, SSD1306_WHITE);
+    if (onFace && held >= 600) {   // teach the one hidden gesture
+        d.fillRect(0, 54, SCREEN_W, 10, SSD1306_BLACK);
+        g_display.drawCenteredText("keep holding: menu", 55, 1);
+    }
     for (float a = 0; a < p * 2 * PI; a += 0.12f)   // clockwise from 12 o'clock
         d.drawLine(cx, cy, cx + (int)roundf(sinf(a) * r), cy - (int)roundf(cosf(a) * r), SSD1306_WHITE);
 }
@@ -148,9 +153,11 @@ void loop() {
     
     // Auto-cycle tabs every 2 minutes (Clock -> Weather -> Info -> Server -> Face)
     static unsigned long lastAutoCycle = millis();
+    // Opt-in (Settings > Auto Tabs); never leaves a running stopwatch or timer
     if (millis() - lastAutoCycle > 120000UL) {
         lastAutoCycle = millis();
-        if (!g_menu.isActive() && g_currentApp != AppID::GAMES && g_currentApp != AppID::SETTINGS) {
+        if (g_storage.getAutoCycle() && !g_menu.isActive() && g_currentApp != AppID::GAMES &&
+            g_currentApp != AppID::SETTINGS && !(g_currentApp == AppID::CLOCK && appClock.isBusy())) {
             AppID nextTab;
             switch (g_currentApp) {
                 case AppID::FACE:       nextTab = AppID::CLOCK; break;
@@ -164,6 +171,13 @@ void loop() {
         }
     }
     
+    // Happy reaction the moment WiFi comes up
+    static bool wasOnline = false;
+    if (g_wifi.isConnected() != wasOnline) {
+        wasOnline = g_wifi.isConnected();
+        if (wasOnline) g_face.onWifiConnect();
+    }
+
     // 3. Read touch every pass (not once per frame) so games and taps feel instant
     static TouchEvent pending[4];
     static uint8_t pendingN = 0;
@@ -190,9 +204,10 @@ void loop() {
             else g_menu.handleTouch(ev);
         }
         else if (g_currentApp == AppID::FACE) {
-            if (ev == TouchEvent::TAP) g_face.onTouch();                 // pet
-            else if (ev == TouchEvent::HOLD) g_face.onLongTouch();       // long pet
-            else if (ev == TouchEvent::LONG_PRESS) { g_display.captureScreen(); g_menu.show(); }
+            // Any touch is petting; only a full hold opens the menu (there's nothing to go back to)
+            if (ev == TouchEvent::TAP) g_face.onTouch();
+            else if (ev == TouchEvent::LONG_PRESS) g_face.onLongTouch();
+            else if (ev == TouchEvent::HOLD) { g_face.setPetHold(0); g_display.captureScreen(); g_menu.show(); }
         }
         else if (g_currentApp == AppID::GAMES && appGames.inGame()) {
             appGames.handleTouch(ev);   // PRESS = play, HOLD = back to the games list
@@ -222,6 +237,10 @@ void loop() {
         g_menu.clearSelectedApp();
         switchApp(nextApp);
     }
+
+    // Eyes melt happily while the finger rests on the face
+    g_face.setPetHold(g_currentApp == AppID::FACE && !g_menu.isActive() && g_touch.isTouching()
+                      ? g_touch.touchDuration() : 0);
 
     // 5. Update logic
     if (g_menu.isActive()) {

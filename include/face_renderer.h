@@ -73,7 +73,7 @@ struct FaceParams {
     float bounceHz;
     bool bounceAlt;       // eyes hop out of phase
     float jitter;         // px of tremble
-    bool blush, tear, zzz, sweat, sob;
+    bool blush, tear, zzz, sweat, sob, shades;
     char mark;            // '?', '!', '.' (thinking dots) or 0
     Particle emit;        // particles this face gives off
     uint16_t emitMs;
@@ -109,6 +109,10 @@ public:
     void onGameOver();     // dizzy expression
     void onGoodWeather();  // cool expression
     
+    // Finger resting on the pad (ms, 0 = not touching): eyes melt happily
+    void setPetHold(unsigned long ms) { _petHoldMs = ms; }
+    void setSleepTimeout(uint32_t ms) { _sleepMs = ms; }
+
     // Idle management
     void resetIdleTimer();
     bool isSleeping() const { return _currentExpr == Expression::SLEEPING; }
@@ -146,7 +150,7 @@ private:
     float _blinkAmount = 0;          // 0 open .. 1 shut
 
     // Idle habits (glance sweep, mood flashes, slow blinks)
-    enum class Habit : uint8_t { NONE, SWEEP };
+    enum class Habit : uint8_t { NONE, SWEEP, WIGGLE };
     Habit _habit = Habit::NONE;
     unsigned long _habitStart = 0;
     unsigned long _nextHabitTime = 0;
@@ -169,6 +173,11 @@ private:
     Expression _queued = Expression::COUNT;
     uint16_t _queuedMs = 0;
     unsigned long _lastDecay = 0;
+    unsigned long _petHoldMs = 0;
+    uint32_t _sleepMs = 120000;          // Settings > Sleep in (sleepy at half of it)
+    unsigned long _fellAsleepAt = 0;
+    bool _moodDirty = false;             // happiness saved at most once a minute
+    unsigned long _lastSave = 0;
 
     struct Part { float x, y, vx, vy; uint16_t age, life; Particle type; };
     static const int MAX_PARTS = 10;

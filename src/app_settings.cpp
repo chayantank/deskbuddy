@@ -12,7 +12,9 @@ void AppSettings::begin(DisplayManager* dm, Storage* storage, WifiManager* wifi,
 
 void AppSettings::onEnter() {
     _menuIndex = 0;
+    _armedRow = -1;
     if (_storage) {
+        _autoCycle = _storage->getAutoCycle();
         _brightness = _storage->getBrightness();
         _is24h = _storage->getTimeFormat24();
         _isFlipped = _storage->getDisplayFlip();
@@ -25,12 +27,22 @@ void AppSettings::onExit() {
 }
 
 void AppSettings::update() {
+    if (_armedRow >= 0 && millis() - _armedAt > 3000) _armedRow = -1;   // "Sure?" times out
 }
 
 void AppSettings::handleTouch(TouchEvent event) {
+    if (_armedRow >= 0 && millis() - _armedAt > 3000) _armedRow = -1;   // confirmation expired
     if (event == TouchEvent::TAP) {
         _menuIndex = (_menuIndex + 1) % NUM_SETTINGS;
+        _armedRow = -1;
+        _previewUntil = 0;
     } else if (event == TouchEvent::LONG_PRESS) {
+        // Destructive rows: the first press arms, a second press within 3 s does it
+        if ((_menuIndex == 8 || _menuIndex == 9) && _armedRow != _menuIndex) {
+            _armedRow = _menuIndex;
+            _armedAt = millis();
+            return;
+        }
         // Toggle/Change value
         switch (_menuIndex) {
             case 0: // Brightness
@@ -59,6 +71,7 @@ void AppSettings::handleTouch(TouchEvent event) {
             case 4: // Expression Preview
                 _previewExprIndex = (_previewExprIndex + 1) % (int)Expression::COUNT;
                 if (_face) _face->setExpression((Expression)_previewExprIndex, 250);
+                _previewUntil = millis() + 2500;
                 break;
                 
             case 5: // Pet Mood (Petting boost)
@@ -71,9 +84,15 @@ void AppSettings::handleTouch(TouchEvent event) {
                 else if (_sleepTimeout == 300000) _sleepTimeout = 600000;
                 else _sleepTimeout = 60000; // loop back to 1m
                 if (_storage) _storage->setSleepTimeout(_sleepTimeout);
+                if (_face) _face->setSleepTimeout(_sleepTimeout);
                 break;
-                
-            case 7: // WiFi Reset
+
+            case 7: // Auto-cycle tabs
+                _autoCycle = !_autoCycle;
+                if (_storage) _storage->setAutoCycle(_autoCycle);
+                break;
+
+            case 8: // WiFi Reset
                 if (_wifi) {
                     _wifi->disconnect();
                     if (_storage) _storage->setWifi("", "");
@@ -81,7 +100,7 @@ void AppSettings::handleTouch(TouchEvent event) {
                 }
                 break;
                 
-            case 8: // Erase All
+            case 9: // Erase All
                 if (_storage) _storage->eraseAll();
                 ESP.restart();
                 break;
@@ -114,6 +133,12 @@ void AppSettings::_drawSettingRow(int y, const char* label, const char* valStr, 
 void AppSettings::render() {
     if (!_dm) return;
     Adafruit_SSD1306& d = _dm->display();
+
+    if (_face && millis() < _previewUntil) {   // Preview Face: show the real face for a moment
+        _face->update();
+        _face->render();
+        return;
+    }
     
     d.setTextSize(1);
     _dm->drawCenteredText("SETTINGS", 2, 1);
@@ -177,12 +202,16 @@ void AppSettings::render() {
                 val = buf;
                 break;
             case 7:
-                label = "Reset WiFi";
-                val = "Hold";
+                label = "Auto Tabs";
+                val = _autoCycle ? "ON" : "OFF";
                 break;
             case 8:
+                label = "Reset WiFi";
+                val = _armedRow == 8 ? "Sure? Press" : "Press";
+                break;
+            case 9:
                 label = "Factory Rst";
-                val = "Hold";
+                val = _armedRow == 9 ? "Sure? Press" : "Press";
                 break;
         }
         

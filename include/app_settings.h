@@ -27,7 +27,11 @@ private:
     FaceRenderer* _face = nullptr;
     
     int _menuIndex = 0;
-    static const int NUM_SETTINGS = 9;
+    static const int NUM_SETTINGS = 10;
+    bool _autoCycle = false;
+    int _armedRow = -1;              // destructive row waiting for a second press
+    unsigned long _armedAt = 0;
+    unsigned long _previewUntil = 0; // show the face full screen while previewing
     int _previewExprIndex = 0;
     
     // Setting values loaded on enter

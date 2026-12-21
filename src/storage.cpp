@@ -155,6 +155,14 @@ void Storage::setSleepTimeout(uint32_t ms) {
     saveInt(NVS_KEY_SLEEP_TIMEOUT, (int32_t)ms);
 }
 
+bool Storage::getAutoCycle() {
+    return loadInt(NVS_KEY_AUTO_CYCLE, 0) != 0; // Default: off, the face stays on screen
+}
+
+void Storage::setAutoCycle(bool on) {
+    saveInt(NVS_KEY_AUTO_CYCLE, on ? 1 : 0);
+}
+
 uint8_t Storage::getClockMode() {
     return (uint8_t)loadInt(NVS_KEY_CLOCK_MODE, 0); // Default: MODE_FULL_DIGITAL (0)
 }
