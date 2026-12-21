@@ -82,30 +82,67 @@ void setup() {
     g_wifi.autoConnect();
 }
 
-static void ring(float p) {   // corner ring, filled clockwise from 12 o'clock
+// Corner icon at (119, 8) showing what letting go will do. Phases by hold time:
+//   ring filling -> check (select) -> arrow (back) -> cross (cancel). Face: heart instead of arrow.
+enum class HoldIcon { RING, CHECK, BACK, CANCEL, HEART };
+
+static void drawHoldIcon(HoldIcon icon, float p) {
     Adafruit_SSD1306& d = g_display.display();
     const int cx = 119, cy = 8, r = 6;
     d.fillCircle(cx, cy, r + 2, SSD1306_BLACK);
-    d.drawCircle(cx, cy, r, SSD1306_WHITE);
-    for (float a = 0; a < p * 2 * PI; a += 0.12f)
-        d.drawLine(cx, cy, cx + (int)roundf(sinf(a) * r), cy - (int)roundf(cosf(a) * r), SSD1306_WHITE);
+    if (icon == HoldIcon::RING) {
+        d.drawCircle(cx, cy, r, SSD1306_WHITE);
+        for (float a = 0; a < p * 2 * PI; a += 0.12f)   // clockwise from 12 o'clock
+            d.drawLine(cx, cy, cx + (int)roundf(sinf(a) * r), cy - (int)roundf(cosf(a) * r), SSD1306_WHITE);
+        return;
+    }
+    if (icon == HoldIcon::CANCEL) {   // hollow: letting go does nothing
+        d.drawCircle(cx, cy, r, SSD1306_WHITE);
+        d.drawLine(cx - 3, cy - 3, cx + 3, cy + 3, SSD1306_WHITE);
+        d.drawLine(cx - 3, cy + 3, cx + 3, cy - 3, SSD1306_WHITE);
+        return;
+    }
+    d.fillCircle(cx, cy, r, SSD1306_WHITE);
+    if (icon == HoldIcon::CHECK) {
+        d.drawLine(cx - 3, cy, cx - 1, cy + 2, SSD1306_BLACK);
+        d.drawLine(cx - 1, cy + 2, cx + 3, cy - 2, SSD1306_BLACK);
+    } else if (icon == HoldIcon::BACK) {
+        d.drawLine(cx - 3, cy, cx + 3, cy, SSD1306_BLACK);
+        d.drawLine(cx - 3, cy, cx, cy - 3, SSD1306_BLACK);
+        d.drawLine(cx - 3, cy, cx, cy + 3, SSD1306_BLACK);
+    } else {   // heart
+        d.fillCircle(cx - 2, cy - 1, 2, SSD1306_BLACK);
+        d.fillCircle(cx + 2, cy - 1, 2, SSD1306_BLACK);
+        d.fillTriangle(cx - 4, cy, cx + 4, cy, cx, cy + 4, SSD1306_BLACK);
+    }
 }
 
-// While the pad is held: a ring fills for 0.5 s, then becomes a check = "let go to open/select".
-// In a game the ring fills toward the 2 s hold that exits.
+// Does "hold to the check, let go" do anything on the current screen?
+static bool screenHasSelect() {
+    if (g_menu.isActive()) return true;
+    switch (g_currentApp) {
+        case AppID::CLOCK:  return appClock.hasSelect();
+        case AppID::SERVER: return false;            // tap already refreshes
+        case AppID::GAMES:  return !appGames.inGame();
+        default:            return true;             // face (menu), weather, info, settings
+    }
+}
+
+unsigned long g_alarmUntil = 0;   // timer alarm flashing until this time (0 = off)
+
 void drawHoldRing() {
     if (!g_touch.isTouching()) return;
     unsigned long held = g_touch.touchDuration();
-    bool playing = g_currentApp == AppID::GAMES && appGames.inGame() && !g_menu.isActive();
     bool onFace = g_currentApp == AppID::FACE && !g_menu.isActive();
-    if (playing) { if (held >= 700) ring((float)held / TOUCH_HOLD_MS); return; }
-    if (held < 150 || (onFace && held >= TOUCH_HOLD_MS)) return;   // past 2 s on the face it's just petting
-    if (held < TOUCH_LONG_PRESS_MS) { ring((float)(held - 150) / (TOUCH_LONG_PRESS_MS - 150)); return; }
-    Adafruit_SSD1306& d = g_display.display();
-    d.fillCircle(119, 8, 8, SSD1306_BLACK);
-    d.fillCircle(119, 8, 6, SSD1306_WHITE);
-    d.drawLine(116, 8, 118, 10, SSD1306_BLACK);
-    d.drawLine(118, 10, 122, 6, SSD1306_BLACK);
+    bool playing = g_currentApp == AppID::GAMES && appGames.inGame() && !g_menu.isActive();
+    unsigned long start = playing ? 700 : 150;   // in a game, ordinary flaps never show it
+    if (held < start) return;
+    if (held >= TOUCH_CANCEL_MS) { if (!onFace) drawHoldIcon(HoldIcon::CANCEL, 0); return; }
+    if (held >= TOUCH_HOLD_MS) { drawHoldIcon(onFace ? HoldIcon::HEART : HoldIcon::BACK, 0); return; }
+    bool sel = screenHasSelect();
+    if (sel && held >= TOUCH_LONG_PRESS_MS) { drawHoldIcon(HoldIcon::CHECK, 0); return; }
+    unsigned long end = sel ? TOUCH_LONG_PRESS_MS : TOUCH_HOLD_MS;
+    drawHoldIcon(HoldIcon::RING, (float)(held - start) / (end - start));
 }
 
 void switchApp(AppID newApp) {
@@ -198,28 +235,33 @@ void loop() {
     // --- FRAME START ---
     g_display.beginFrame();
 
-    // 4. Input: Face -> (long press) Menu -> (long press) App; HOLD goes back one level
+    // 4. Input. Everything acts on release (see touch_input.h); BACK goes up one level.
+    static bool alarmTouch = false;   // the touch that silences the timer alarm does nothing else
     for (uint8_t i = 0; i < pendingN; i++) {
         TouchEvent ev = pending[i];
         lastAutoCycle = millis();   // any touch resets auto-cycle
 
+        if (g_alarmUntil && ev == TouchEvent::PRESS) { g_alarmUntil = 0; alarmTouch = true; continue; }
+        if (alarmTouch) { if (ev != TouchEvent::HOLD) alarmTouch = false; continue; }
+
         if (g_menu.isActive()) {
-            g_menu.handleTouch(ev == TouchEvent::HOLD ? TouchEvent::LONG_PRESS : ev);   // any long touch selects
+            if (ev == TouchEvent::BACK) { g_menu.hide(); switchApp(AppID::FACE); }
+            else g_menu.handleTouch(ev);
         }
         else if (g_currentApp == AppID::FACE) {
-            // Tap pets; hold + let go opens the menu like everywhere else; resting 2 s+ is a long pet
+            // Tap pets; hold to the check and let go opens the menu; resting 1.5 s+ is a long pet
             if (ev == TouchEvent::TAP) g_face.onTouch();
-            else if (ev == TouchEvent::LONG_PRESS) { g_face.setPetHold(0); g_display.captureScreen(); g_menu.show(); }
+            else if (ev == TouchEvent::LONG_PRESS) { g_face.setPetHold(0); g_display.captureScreen(); g_menu.show(AppID::FACE); }
             else if (ev == TouchEvent::HOLD) g_face.onLongTouch();
         }
         else if (g_currentApp == AppID::GAMES && appGames.inGame()) {
-            appGames.handleTouch(ev);   // PRESS = play, HOLD = back to the games list
+            appGames.handleTouch(ev);   // PRESS = play, BACK = games list
         }
-        else if (ev == TouchEvent::HOLD) {
+        else if (ev == TouchEvent::BACK) {
             g_display.captureScreen();
-            g_menu.show();
+            g_menu.show(g_currentApp);
         }
-        else if (ev != TouchEvent::PRESS) {
+        else if (ev == TouchEvent::TAP || ev == TouchEvent::LONG_PRESS) {
             switch (g_currentApp) {
                 case AppID::CLOCK: appClock.handleTouch(ev); break;
                 case AppID::WEATHER: appWeather.handleTouch(ev); break;
@@ -244,6 +286,18 @@ void loop() {
     // Eyes melt happily while the finger rests on the face
     g_face.setPetHold(g_currentApp == AppID::FACE && !g_menu.isActive() && g_touch.isTouching()
                       ? g_touch.touchDuration() : 0);
+
+    // Timer finished (on any screen): show the clock, flash the screen until touched (max 30 s)
+    appClock.tick();
+    if (appClock.takeTimerDone()) {
+        if (g_menu.isActive()) { g_menu.hide(); g_menu.clearSelectedApp(); }
+        switchApp(AppID::CLOCK);
+        g_alarmUntil = millis() + 30000;
+    }
+    if (g_alarmUntil && millis() > g_alarmUntil) g_alarmUntil = 0;
+    g_display.display().invertDisplay(g_alarmUntil && (millis() / 400) % 2);
+
+    if (g_touch.isTouching()) g_menu.keepAlive();
 
     // 5. Update logic
     if (g_menu.isActive()) {

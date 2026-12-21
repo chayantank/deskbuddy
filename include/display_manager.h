@@ -35,6 +35,9 @@ public:
     // Drawing helpers
     void drawProgressBar(int16_t x, int16_t y, int16_t w, int16_t h, uint8_t pct);
     void drawCenteredText(const char* text, int16_t y, uint8_t textSize = 1);
+    // Size-1 text where '\xFB' and '\x1B' draw mini copies of the corner hold icons (check, back)
+    int iconTextWidth(const char* text);
+    void printIconText(int16_t x, int16_t y, const char* text, uint16_t color = SSD1306_WHITE);
     void drawScrollingText(const char* text, int16_t y, int16_t &scrollX, uint8_t textSize = 1);
     void drawRoundedBox(int16_t x, int16_t y, int16_t w, int16_t h, int16_t r, bool filled = false);
     void drawDottedLine(int16_t x0, int16_t y0, int16_t x1, int16_t y1);

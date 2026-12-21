@@ -93,7 +93,7 @@ void AppWorldInfo::render() {
     if (!_haveFeed) {
         _header("INDIA INFO");
         _dm->drawCenteredText(WiFi.status() != WL_CONNECTED ? "WiFi disconnected" : "Pi feed offline", 28, 1);
-        _dm->drawCenteredText("Hold to retry", 42, 1);
+        _dm->drawCenteredText("\xFB retry", 42, 1);
         return;
     }
 

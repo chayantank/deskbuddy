@@ -47,8 +47,10 @@ TouchEvent TouchInput::update() {
     if (!raw && _touching) {
         _touching = false;
         _touchEnd = now;
-        if (_holdFired) return TouchEvent::NONE;   // HOLD already acted; release is silent
-        return _emitEvent(now - _touchStart < TOUCH_LONG_PRESS_MS ? TouchEvent::TAP : TouchEvent::LONG_PRESS);
+        unsigned long held = now - _touchStart;
+        if (held >= TOUCH_CANCEL_MS) return TouchEvent::NONE;   // held way past back: cancelled
+        if (held >= TOUCH_HOLD_MS) return _emitEvent(TouchEvent::BACK);
+        return _emitEvent(held < TOUCH_LONG_PRESS_MS ? TouchEvent::TAP : TouchEvent::LONG_PRESS);
     }
     if (_touching && !_holdFired && now - _touchStart >= TOUCH_HOLD_MS) {
         _holdFired = true;

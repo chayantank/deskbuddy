@@ -22,7 +22,8 @@ int main() {
     assert((press(t, 100)  == std::vector<E>{E::PRESS, E::TAP}));
     assert((press(t, 480)  == std::vector<E>{E::PRESS, E::TAP}));
     assert((press(t, 800)  == std::vector<E>{E::PRESS, E::LONG_PRESS}));
-    assert((press(t, 2500) == std::vector<E>{E::PRESS, E::HOLD}));   // release after HOLD is silent
+    assert((press(t, 2500) == std::vector<E>{E::PRESS, E::HOLD, E::BACK}));
+    assert((press(t, 4500) == std::vector<E>{E::PRESS, E::HOLD}));   // past cancel: release does nothing
     // two quick taps are two TAPs (no double-tap gesture, no waiting)
     auto a = press(t, 60), b = press(t, 60);
     assert(a.size() == 2 && b.size() == 2 && a[1] == E::TAP && b[1] == E::TAP);

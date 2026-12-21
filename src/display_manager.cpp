@@ -15,6 +15,7 @@ bool DisplayManager::begin() {
     
     _display.clearDisplay();
     _display.setTextColor(SSD1306_WHITE);
+    _display.cp437(true);   // real code page 437: hints use its check (0xFB) and arrow (0x1B) glyphs
     _display.setTextSize(1);
     _display.setTextWrap(false);
     _display.display();
@@ -204,7 +205,42 @@ void DisplayManager::drawProgressBar(int16_t x, int16_t y, int16_t w, int16_t h,
     }
 }
 
+static bool isIcon(char c) { return c == '\xFB' || c == '\x1B'; }
+
+int DisplayManager::iconTextWidth(const char* text) {
+    int w = 0;
+    for (const char* p = text; *p; p++) w += isIcon(*p) ? 8 : 6;
+    return w;
+}
+
+void DisplayManager::printIconText(int16_t x, int16_t y, const char* text, uint16_t color) {
+    uint16_t bg = color == SSD1306_WHITE ? SSD1306_BLACK : SSD1306_WHITE;
+    _display.setTextSize(1);
+    for (const char* p = text; *p; p++) {
+        if (!isIcon(*p)) {
+            _display.drawChar(x, y, *p, color, color, 1);   // bg == fg: transparent
+            x += 6;
+            continue;
+        }
+        int cx = x + 3, cy = y + 3;
+        _display.fillCircle(cx, cy, 3, color);
+        if (*p == '\xFB') {   // check
+            _display.drawLine(cx - 2, cy, cx - 1, cy + 1, bg);
+            _display.drawLine(cx - 1, cy + 1, cx + 2, cy - 2, bg);
+        } else {               // back arrow
+            _display.drawLine(cx - 2, cy, cx + 2, cy, bg);
+            _display.drawPixel(cx - 1, cy - 1, bg);
+            _display.drawPixel(cx - 1, cy + 1, bg);
+        }
+        x += 8;
+    }
+}
+
 void DisplayManager::drawCenteredText(const char* text, int16_t y, uint8_t textSize) {
+    if (textSize == 1 && (strchr(text, '\xFB') || strchr(text, '\x1B'))) {
+        printIconText((SCREEN_W - iconTextWidth(text)) / 2, y, text);
+        return;
+    }
     _display.setTextSize(textSize);
     int16_t x1, y1;
     uint16_t w, h;

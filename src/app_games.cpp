@@ -45,11 +45,20 @@ void AppGames::handleTouch(TouchEvent event) {
             _startGame((GameID)_menuIndex);
         }
     } else {
-        // In a game: act the moment the finger lands; holding exits to the games menu
-        if (event == TouchEvent::HOLD) {
+        // During play act the moment the finger lands; on Ready/Game Over act on release,
+        // so a hold that ends in BACK never starts or retries a game first
+        bool playing = false;
+        switch (_selectedGame) {
+            case GameID::DINO: playing = _dino && _dino->isPlaying(); break;
+            case GameID::FLAPPY: playing = _flappy && _flappy->isPlaying(); break;
+            case GameID::STACK: playing = _stack && _stack->isPlaying(); break;
+            case GameID::REACTION: playing = _reaction && _reaction->isPlaying(); break;
+            default: break;
+        }
+        if (event == TouchEvent::BACK) {
             _exitCurrentGame();
             if (_face) _face->setExpression(Expression::NEUTRAL, 300);
-        } else if (event == TouchEvent::PRESS) {
+        } else if (event == (playing ? TouchEvent::PRESS : TouchEvent::TAP)) {
             event = TouchEvent::TAP;   // games treat a tap as their one action
             switch (_selectedGame) {
                 case GameID::DINO: if (_dino) _dino->handleTouch(event); break;
@@ -132,7 +141,7 @@ void AppGames::_renderMenu() {
     
     d.setTextSize(1);
     _dm->drawCenteredText(gameNames[_menuIndex], 22, 2);
-    _dm->drawCenteredText("Tap:next Hold:play", 44, 1);
+    _dm->drawCenteredText("tap next  \xFB play", 44, 1);
     
     // Page Dots
     int startX = SCREEN_W / 2 - 12;

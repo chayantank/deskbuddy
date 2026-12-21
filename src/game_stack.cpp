@@ -121,13 +121,13 @@ void GameStack::render() {
     if (_state == State::READY) {
         _dm->drawCenteredText("STACK TOWER", 14, 1);
         _dm->drawCenteredText("Tap to Drop", 32, 1);
-        _dm->drawCenteredText("Hold 2s: Exit", 46, 1);
+        _dm->drawCenteredText("hold \x1B exit", 46, 1);
     } else if (_state == State::GAME_OVER) {
         _dm->drawCenteredText("GAME OVER", 14, 1);
         char buf[24];
         snprintf(buf, sizeof(buf), "Blocks: %d  Hi: %d", _score, _highScore);
         _dm->drawCenteredText(buf, 30, 1);
         _dm->drawCenteredText("Tap to Retry", 44, 1);
-        _dm->drawCenteredText("Hold 2s: Exit", 54, 1);
+        _dm->drawCenteredText("hold \x1B exit", 54, 1);
     }
 }

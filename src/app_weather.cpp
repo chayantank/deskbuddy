@@ -57,7 +57,7 @@ void AppWeather::render() {
         if (WiFi.status() != WL_CONNECTED) {
             _dm->drawCenteredText("WiFi Disconnected", 40, 1);
         } else {
-            _dm->drawCenteredText("Hold to retry", 40, 1);
+            _dm->drawCenteredText("\xFB retry", 40, 1);
         }
         return;
     }

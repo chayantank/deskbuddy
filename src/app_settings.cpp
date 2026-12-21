@@ -119,11 +119,7 @@ void AppSettings::_drawSettingRow(int y, const char* label, const char* valStr, 
     d.setCursor(2, y);
     d.print(label);
     
-    int16_t x1, y1;
-    uint16_t w, h;
-    d.getTextBounds(valStr, 0, 0, &x1, &y1, &w, &h);
-    d.setCursor(SCREEN_W - w - 2, y);
-    d.print(valStr);
+    _dm->printIconText(SCREEN_W - _dm->iconTextWidth(valStr) - 2, y, valStr, selected ? SSD1306_BLACK : SSD1306_WHITE);
     
     if (selected) {
         d.setTextColor(SSD1306_WHITE);
@@ -179,9 +175,9 @@ void AppSettings::render() {
                 val = _eyeStyle == 0 ? "Round" : (_eyeStyle == 1 ? "Square" : (_eyeStyle == 2 ? "Outline" : "Dots"));
                 break;
             case 4:
-                label = "Preview Face";
+                label = "Face";
                 if (_face) {
-                    snprintf(buf, sizeof(buf), "%d %s", _previewExprIndex + 1, _face->getExpressionName((Expression)_previewExprIndex));
+                    snprintf(buf, sizeof(buf), "#%d %s", _previewExprIndex + 1, _face->getExpressionName((Expression)_previewExprIndex));
                 } else {
                     snprintf(buf, sizeof(buf), "%d/%d", _previewExprIndex + 1, (int)Expression::COUNT);
                 }
@@ -207,19 +203,18 @@ void AppSettings::render() {
                 break;
             case 8:
                 label = "Reset WiFi";
-                val = _armedRow == 8 ? "Sure? Hold" : "Hold";
+                val = _armedRow == 8 ? "Sure?\xFB" : "\xFB";
                 break;
             case 9:
                 label = "Factory Rst";
-                val = _armedRow == 9 ? "Sure? Hold" : "Hold";
+                val = _armedRow == 9 ? "Sure?\xFB" : "\xFB";
+                break;
+            case 10:   // read-only
+                label = "IP";
+                val = _wifi ? (snprintf(buf, sizeof(buf), "%s", _wifi->getIP().c_str()), buf) : "...";
                 break;
         }
         
         _drawSettingRow(yBase + i * yStep, label, val, idx == _menuIndex);
     }
-    
-    // IP / version footer
-    d.setTextSize(1);
-    snprintf(buf, sizeof(buf), "IP: %s", _wifi ? _wifi->getIP().c_str() : "...");
-    _dm->drawCenteredText(buf, 60 - 4, 1);
 }

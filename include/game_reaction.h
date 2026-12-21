@@ -23,6 +23,9 @@ private:
     FaceRenderer* _face;
     
     int _state = 0; // 0=start, 1=waiting(red), 2=ready(green), 3=result, 4=early jump
+public:
+    bool isPlaying() const { return _state == 1 || _state == 2; }
+private:
     
     int _bestTime = 9999;
     int _lastTime = 0;

@@ -18,6 +18,7 @@ public:
     void handleTouch(TouchEvent event);
     
     bool isGameOver() const { return _state == 2; }
+    bool isPlaying() const { return _state == 1; }
     
 private:
     DisplayManager* _dm;

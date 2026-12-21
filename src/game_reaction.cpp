@@ -64,7 +64,7 @@ void GameReaction::render() {
         _dm->drawCenteredText("REACTION TEST", 4, 1);
         _dm->drawCenteredText("Wait for TAP!", 24, 1);
         _dm->drawCenteredText("Tap: Start", 42, 1);
-        _dm->drawCenteredText("Hold 2s: Exit", 54, 1);
+        _dm->drawCenteredText("hold \x1B exit", 54, 1);
         
         if (_bestTime < 9999) {
             char buf[16];
@@ -101,11 +101,11 @@ void GameReaction::render() {
         } else {
             _dm->drawCenteredText("Good job!", 32, 1);
         }
-        _dm->drawCenteredText("Tap:retry Hold:exit", 52, 1);
+        _dm->drawCenteredText("tap retry  \x1B exit", 52, 1);
         
     } else if (_state == 4) {
         d.invertDisplay(false);
         _dm->drawCenteredText("TOO EARLY!", 16, 2);
-        _dm->drawCenteredText("Tap:retry Hold:exit", 48, 1);
+        _dm->drawCenteredText("tap retry  \x1B exit", 48, 1);
     }
 }

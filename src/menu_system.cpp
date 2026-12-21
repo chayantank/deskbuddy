@@ -30,8 +30,9 @@ void MenuSystem::begin(DisplayManager* dm) {
     _selectedApp = AppID::NONE;
 }
 
-void MenuSystem::show() {
+void MenuSystem::show(AppID from) {
     _active = true;
+    _returnApp = from;
     _lastInteractionTime = millis();
     _dm->startTransition(Transition::SLIDE_UP, 300);
 }
@@ -52,7 +53,7 @@ void MenuSystem::update() {
     
     // Auto-hide menu if no interaction for 10 seconds
     if (millis() - _lastInteractionTime > 10000) {
-        _selectedApp = AppID::FACE; // default back to face
+        _selectedApp = _returnApp;   // nothing chosen: back where we came from
     }
 }
 

@@ -10,6 +10,7 @@ void AppClock::begin(DisplayManager* dm, TimeService* timeSvc, Storage* storage)
     _dm = dm;
     _time = timeSvc;
     _storage = storage;
+    _tmrRemaining = _tmrPresets[0] * 60000UL;
 }
 
 void AppClock::onEnter() {
@@ -25,60 +26,60 @@ void AppClock::onExit() {
     // nothing to clean up
 }
 
-void AppClock::update() {
+// Runs every frame on every screen, so the stopwatch and timer keep going in the background
+void AppClock::tick() {
     unsigned long now = millis();
-    
-    if (_mode == ClockMode::MODE_STOPWATCH && _swRunning) {
-        _swElapsed = now - _swStart;
-    }
-    else if (_mode == ClockMode::MODE_TIMER && _tmrRunning) {
+    if (_swRunning) _swElapsed = now - _swStart;
+    if (_tmrRunning) {
         if (now - _tmrStart >= _tmrDuration) {
             _tmrRunning = false;
             _tmrRemaining = 0;
+            _tmrDone = true;
         } else {
             _tmrRemaining = _tmrDuration - (now - _tmrStart);
         }
     }
 }
 
+void AppClock::update() {}
+
+bool AppClock::takeTimerDone() {
+    bool d = _tmrDone;
+    _tmrDone = false;
+    return d;
+}
+
+bool AppClock::hasSelect() const {
+    return _mode == ClockMode::MODE_STOPWATCH || _mode == ClockMode::MODE_TIMER;
+}
+
 void AppClock::_nextMode() {
     _mode = (ClockMode)(((int)_mode + 1) % (int)ClockMode::COUNT);
     if (_storage) _storage->setClockMode((uint8_t)_mode);
-    _swRunning = false;
-    _swElapsed = 0;
-    _tmrRunning = false;
-    _tmrPresetIdx = 0;
-    _tmrRemaining = _tmrPresets[0] * 60000UL;
+    _modeShownAt = millis();
 }
 
-// Tap = next (mode, preset) or stop; Press = start. Tapping on always gets you out of
-// stopwatch and timer, so no mode is a dead end.
+// Tap = next mode (timer idle: next preset, then next mode). Check = start / pause / reset.
 void AppClock::handleTouch(TouchEvent event) {
     unsigned long preset = _tmrPresets[_tmrPresetIdx] * 60000UL;
+    bool tmrIdle = !_tmrRunning && _tmrRemaining == preset;
     if (event == TouchEvent::TAP) {
-        if (_mode == ClockMode::MODE_STOPWATCH) {
-            if (_swRunning) _swRunning = false;
-            else if (_swElapsed > 0) _swElapsed = 0;
-            else _nextMode();
-        } else if (_mode == ClockMode::MODE_TIMER) {
-            if (_tmrRunning) _tmrRunning = false;                  // pause
-            else if (_tmrRemaining != preset) _tmrRemaining = preset;   // paused or done: reset
-            else if (_tmrPresetIdx == 6) _nextMode();              // past the last preset
-            else { _tmrPresetIdx++; _tmrRemaining = _tmrPresets[_tmrPresetIdx] * 60000UL; }
+        if (_mode == ClockMode::MODE_TIMER && tmrIdle && _tmrPresetIdx < TMR_PRESETS - 1) {
+            _tmrPresetIdx++;
+            _tmrRemaining = _tmrPresets[_tmrPresetIdx] * 60000UL;
         } else {
+            if (_mode == ClockMode::MODE_TIMER && tmrIdle) { _tmrPresetIdx = 0; _tmrRemaining = _tmrPresets[0] * 60000UL; }
             _nextMode();
         }
     } else if (event == TouchEvent::LONG_PRESS) {
         if (_mode == ClockMode::MODE_STOPWATCH) {
-            if (_swRunning) _swRunning = false;
-            else { _swStart = millis() - _swElapsed; _swRunning = true; }
+            if (_swRunning) _swRunning = false;                     // stop
+            else if (_swElapsed > 0) _swElapsed = 0;                // reset
+            else { _swStart = millis(); _swRunning = true; }        // start
         } else if (_mode == ClockMode::MODE_TIMER) {
-            if (_tmrRunning) _tmrRunning = false;
-            else if (_tmrRemaining > 0) {
-                _tmrRunning = true;
-                _tmrDuration = preset;
-                _tmrStart = millis() - (preset - _tmrRemaining);
-            }
+            if (_tmrRunning) _tmrRunning = false;                   // pause
+            else if (_tmrRemaining == 0 || !tmrIdle) _tmrRemaining = preset;   // done or paused: reset
+            else { _tmrRunning = true; _tmrDuration = preset; _tmrStart = millis(); }   // start
         }
     }
 }
@@ -93,6 +94,16 @@ void AppClock::render() {
         case ClockMode::MODE_STOPWATCH:  _renderStopwatch(); break;
         case ClockMode::MODE_TIMER:      _renderTimer(); break;
         default: break;
+    }
+    if (millis() - _modeShownAt < 1000) {   // name the new mode for a moment
+        static const char* NAMES[] = {"DIGITAL", "ANALOG", "BINARY", "STOPWATCH", "TIMER"};
+        Adafruit_SSD1306& d = _dm->display();
+        d.setFont();
+        d.fillRoundRect(28, 26, 72, 13, 3, SSD1306_BLACK);
+        d.fillRoundRect(30, 27, 68, 11, 3, SSD1306_WHITE);
+        d.setTextColor(SSD1306_BLACK);
+        _dm->drawCenteredText(NAMES[(int)_mode], 29, 1);
+        d.setTextColor(SSD1306_WHITE);
     }
 }
 
@@ -268,15 +279,7 @@ void AppClock::_renderStopwatch() {
     d.print(buf);
     
     d.setTextSize(1);
-    if (_swRunning) {
-        _dm->drawCenteredText("Tap: stop", 52, 1);
-    } else {
-        if (_swElapsed == 0) {
-            _dm->drawCenteredText("Hold:start Tap:next", 52, 1);
-        } else {
-            _dm->drawCenteredText("Hold:go Tap:reset", 52, 1);
-        }
-    }
+    _dm->drawCenteredText(_swRunning ? "\xFB stop  tap next" : _swElapsed ? "\xFB reset  tap next" : "\xFB start  tap next", 52, 1);
 }
 
 void AppClock::_renderTimer() {
@@ -301,18 +304,18 @@ void AppClock::_renderTimer() {
     
     d.setTextSize(1);
     if (_tmrRunning) {
-        _dm->drawCenteredText("Tap: pause", 52, 1);
+        _dm->drawCenteredText("\xFB pause  tap next", 54, 1);
         
         // Progress bar
         float pct = 1.0f - ((float)_tmrRemaining / _tmrDuration);
         _dm->drawProgressBar(14, 46, 100, 4, (uint8_t)(pct * 100));
     } else {
         if (_tmrRemaining == 0) {
-            _dm->drawCenteredText("DONE! Tap: reset", 52, 1);
+            _dm->drawCenteredText("DONE!  \xFB reset", 52, 1);
         } else if (_tmrRemaining != _tmrPresets[_tmrPresetIdx] * 60000UL) {
-            _dm->drawCenteredText("Hold:go Tap:reset", 52, 1);
+            _dm->drawCenteredText("paused  \xFB reset", 52, 1);
         } else {
-            _dm->drawCenteredText("Hold:start Tap:time", 52, 1);
+            _dm->drawCenteredText("\xFB start  tap time", 52, 1);
         }
     }
 }

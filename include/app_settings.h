@@ -27,7 +27,7 @@ private:
     FaceRenderer* _face = nullptr;
     
     int _menuIndex = 0;
-    static const int NUM_SETTINGS = 10;
+    static const int NUM_SETTINGS = 11;
     bool _autoCycle = false;
     int _armedRow = -1;              // destructive row waiting for a second press
     unsigned long _armedAt = 0;

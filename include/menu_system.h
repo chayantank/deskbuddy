@@ -26,13 +26,15 @@ public:
     void handleTouch(TouchEvent event);
     
     bool isActive() const { return _active; }
-    void show();
+    void show(AppID from = AppID::FACE);   // the 10 s timeout returns to `from`
+    void keepAlive() { _lastInteractionTime = millis(); }
     void hide();
     
     AppID getSelectedApp() const { return _selectedApp; }
     void clearSelectedApp() { _selectedApp = AppID::NONE; }
     
 private:
+    AppID _returnApp = AppID::FACE;
     DisplayManager* _dm = nullptr;
     bool _active = false;
     

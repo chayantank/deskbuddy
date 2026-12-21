@@ -30,6 +30,9 @@ private:
     void _nextMode();
 public:
     bool isBusy() const { return _swRunning || _tmrRunning; }   // stopwatch or timer running
+    void tick();               // call every frame, on any screen
+    bool takeTimerDone();      // true once when the timer finishes
+    bool hasSelect() const;    // does the check (hold + let go) do anything in this mode
 private:
     DisplayManager* _dm = nullptr;
     TimeService* _time = nullptr;
@@ -48,7 +51,10 @@ private:
     unsigned long _tmrRemaining = 0;
     bool _tmrRunning = false;
     int _tmrPresetIdx = 0;
-    const int _tmrPresets[7] = {1, 3, 5, 10, 15, 25, 60}; // minutes including 25m Pomodoro
+    static const int TMR_PRESETS = 5;
+    const int _tmrPresets[TMR_PRESETS] = {1, 5, 10, 25, 60}; // minutes; 25 = Pomodoro
+    bool _tmrDone = false;
+    unsigned long _modeShownAt = 0;   // flash the mode name briefly after a change
     
     // Render modes
     void _renderDigital();

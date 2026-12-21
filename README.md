@@ -30,12 +30,12 @@ This project was built as a zero-latency, open-source alternative to closed-sour
 ## Features
 
 - **Procedural Face Engine:** 19 fluidly animated expressions. No bitmap bloat, resulting in tiny flash footprint and smooth 30+ FPS animation.
-- **Single-Touch Navigation:** Full menu and OS navigation using a single TTP223 capacitive touch sensor (Tap, Double-Tap, Long-Press).
+- **Single-Touch Navigation:** Full menu and OS navigation using a single TTP223 capacitive touch sensor (tap, hold-and-let-go, with a corner icon that shows what letting go will do).
 - **Captive Portal Setup:** Broadcasts `DeskBuddy-Setup` AP on first boot for browser configuration of WiFi credentials and city location.
 - **5 Clock Modes:** Screen-Wide Digital, Analog Watch, Binary BCD, Millisecond Stopwatch, and Countdown/Pomodoro Timer.
 - **Live Weather:** Free integration with Open-Meteo for current conditions and 3-day forecasting.
-- **World Info App:** 7 interactive categories with horizontal auto-scrolling news headlines and page indicators.
-- **4 Mini-Games:** Dino Runner, Pong, Simon Says, and Reaction Time with NVS flash high scores.
+- **India Info App:** 9 pages (gold, markets, market mood, five news feeds, quote) from the Pi feed service.
+- **4 Mini-Games:** Dino Runner, Flappy, Stack, and Reaction Time with NVS flash high scores.
 - **Persistent Settings:** Adjust brightness, 12/24h format, screen flipping, eye styles, and sleep timeouts.
 
 ---
@@ -89,21 +89,23 @@ Run it with `python3 server/feed.py --port 8450` (or as a systemd service), then
 
 ## Usage & Touch Gestures
 
-One touch pad, three gestures. They mean the same thing on every screen:
+One touch pad. Everything happens when you **let go**, and a small icon in the top-right corner always shows what letting go will do:
 
-| Gesture | What it does |
-|---|---|
-| **Tap** | Next item / the screen's main action (instant, no double-tap wait) |
-| **Hold until the check, then let go** | Open / select / start (the check appears after 0.5 s; you have until 2 s to let go) |
-| **Keep holding 2 s** | Back one level: app → menu. In a game: exit the game |
+| Let go after | Corner icon | What happens |
+|---|---|---|
+| under 0.5 s | (none) | **Tap:** next item, or the screen's main action |
+| 0.5 – 1.5 s | ✓ in a filled circle | **Select:** open / start / change |
+| 1.5 – 4 s | ← in a filled circle | **Back** one level: game → games list → menu → face |
+| over 4 s | ✕ in an empty circle | Cancel: nothing happens |
 
-While you hold, a small ring in the top-right corner fills for half a second and turns into a check mark: letting go now opens or selects.
+A ring fills before the first icon appears. Screens with nothing to select (clock faces, Server) skip the ✓. Hints on screen use the same mini icons, e.g. "✓ start  tap next".
 
-- **Face:** tap pets it (tap fast for hearts). Hold to the check and let go to open the menu. Rest your finger 2 s or more and its eyes melt happily (a long pet, no menu).
-- **Menu:** tap = next app, hold and let go = open it (any length of hold opens it). It returns to the face by itself after 10 s.
-- **Clock / Weather / Info / Server:** tap = next mode or view, hold and let go = that screen's action (start/stop, refresh), keep holding 2 s = back to the menu.
-- **Games:** on the list, tap = next game, hold and let go = play. In a game, the touch counts the moment your finger lands; keep holding 2 s to leave.
-- **Settings:** tap = next row, hold and let go = change it. Wi-Fi reset and factory reset ask twice.
+- **Face:** tap pets it (tap fast for hearts). Let go at ✓ to open the menu. Keep resting your finger and the icon becomes a heart: a long pet, its eyes melt happily.
+- **Menu:** tap = next app, ✓ = open it, ← = back to the face. Left alone for 10 s it returns to the screen you opened it from.
+- **Clock:** tap = next mode (the name flashes). Stopwatch: ✓ = start / stop / reset. Timer: tap picks 1, 5, 10, 25 or 60 min, ✓ = start / pause / reset. Stopwatch and timer keep running on other screens; when the timer ends the clock opens and the screen flashes until you touch it.
+- **Weather / Info:** tap = next view, ✓ = refresh. **Server:** tap = refresh.
+- **Games:** on the list, tap = next game, ✓ = play. While playing, a touch counts the moment your finger lands; hold to ← to leave.
+- **Settings:** tap = next row, ✓ = change it. Reset WiFi and Factory Rst ask "Sure?" first.
 
 ---
 

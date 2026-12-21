@@ -23,6 +23,9 @@ private:
     FaceRenderer* _face = nullptr;
     
     enum class State { READY, PLAYING, GAME_OVER };
+public:
+    bool isPlaying() const { return _state == State::PLAYING; }
+private:
     State _state = State::READY;
     
     // Bird physics

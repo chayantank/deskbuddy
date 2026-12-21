@@ -23,7 +23,7 @@ void AppServer::update() {
 }
 
 void AppServer::handleTouch(TouchEvent event) {
-    if (event == TouchEvent::TAP || event == TouchEvent::LONG_PRESS) {
+    if (event == TouchEvent::TAP) {
         _fetchServerStats(); // Force refresh
     }
 }
