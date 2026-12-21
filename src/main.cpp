@@ -83,11 +83,12 @@ void setup() {
 }
 
 // While the pad is held: a ring in the corner fills toward HOLD (back). The ring thickens once
-// releasing would count as LONG_PRESS (select). Hidden in games, where holding means playing.
+// releasing would count as LONG_PRESS (select). In games it appears late, as the hold-to-exit hint.
 void drawHoldRing() {
-    if (!g_touch.isTouching() || (g_currentApp == AppID::GAMES && appGames.inGame() && !g_menu.isActive())) return;
+    if (!g_touch.isTouching()) return;
     unsigned long held = g_touch.touchDuration();
-    if (held < 150) return;
+    bool playing = g_currentApp == AppID::GAMES && appGames.inGame() && !g_menu.isActive();
+    if (held < (playing ? 700UL : 150UL)) return;   // in games, only once it's clearly a hold-to-exit
     Adafruit_SSD1306& d = g_display.display();
     const int cx = 119, cy = 8, r = 6;
     float p = min(1.0f, (float)held / TOUCH_HOLD_MS);

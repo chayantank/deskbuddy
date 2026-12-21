@@ -224,12 +224,12 @@ void GameDino::render() {
         d.drawRoundRect(16, 16, 96, 32, 4, SSD1306_WHITE);
         _dm->drawCenteredText("DINO RUN", 20, 1);
         _dm->drawCenteredText("Tap to Jump", 29, 1);
-        _dm->drawCenteredText("Dbl-Tap: Exit", 38, 1);
+        _dm->drawCenteredText("Hold: Exit", 38, 1);
     } else if (_state == 2) {
         d.fillRoundRect(16, 16, 96, 32, 4, SSD1306_BLACK);
         d.drawRoundRect(16, 16, 96, 32, 4, SSD1306_WHITE);
         _dm->drawCenteredText("GAME OVER", 20, 1);
         _dm->drawCenteredText("Tap to Retry", 29, 1);
-        _dm->drawCenteredText("Dbl-Tap: Exit", 38, 1);
+        _dm->drawCenteredText("Hold: Exit", 38, 1);
     }
 }
