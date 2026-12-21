@@ -19,8 +19,8 @@ magick montage $(for st in 1 2 3; do for e in 00 01 06 07 02; do echo style$st/$
 magick -delay 3.33 anim/*.pbm -negate -scale 300% -layers Optimize anim.gif
 echo "out/sheet.png out/anim.gif"
 # India Info pages, rendered from a saved feed (fetch one with: curl http://<pi>:8450/feed > out/feed.json)
+cd ..
 if [ -f out/feed.json ]; then
-  cd ..
   L=$P/.pio/libdeps/esp32c3
   c++ -std=c++17 -O1 -w -DARDUINO=100 -DARDUINOJSON_ENABLE_ARDUINO_STRING=0 -DARDUINOJSON_ENABLE_ARDUINO_STREAM=0 \
       -DARDUINOJSON_ENABLE_ARDUINO_PRINT=0 -DARDUINOJSON_ENABLE_PROGMEM=0 -DARDUINOJSON_ENABLE_STD_STREAM=1 \
