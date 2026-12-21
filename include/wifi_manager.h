@@ -40,6 +40,7 @@ private:
     unsigned long _connectStartTime = 0;
     
     void _startAP();
+    void _handleSerial();
     void _setupWebRoutes();
     void _drawConnectingScreen();
     void _drawPortalScreen();

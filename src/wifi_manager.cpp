@@ -77,7 +77,8 @@ void WifiManager::startPortal() {
 }
 
 void WifiManager::_startAP() {
-    WiFi.mode(WIFI_AP);
+    // AP_STA so a saved network can still be retried while the portal is up
+    WiFi.mode(_storage && _storage->getWifiSSID().length() ? WIFI_AP_STA : WIFI_AP);
     WiFi.softAP(AP_SSID, AP_PASS, AP_CHANNEL);
     
     // Setup DNS to redirect all requests to ESP IP
@@ -132,7 +133,26 @@ void WifiManager::_setupWebRoutes() {
     });
 }
 
+void WifiManager::_handleSerial() {
+    // "wifi <ssid> <pass>" over USB serial sets the network without the portal.
+    // shortcut: SSIDs containing spaces are not supported here, use the portal for those.
+    if (!Serial.available()) return;
+    String line = Serial.readStringUntil('\n');
+    line.trim();
+    if (!line.startsWith("wifi ")) return;
+    line = line.substring(5);
+    int sp = line.indexOf(' ');
+    String ssid = sp < 0 ? line : line.substring(0, sp);
+    String pass = sp < 0 ? "" : line.substring(sp + 1);
+    if (ssid.length() == 0 || !_storage) return;
+    _storage->setWifi(ssid, pass);
+    _storage->setConfigured(true);
+    Serial.printf("WiFi saved: %s, restarting\n", ssid.c_str());
+    g_shouldRestart = true;
+}
+
 void WifiManager::update() {
+    _handleSerial();
     if (g_shouldRestart) {
         delay(1000);
         ESP.restart();
@@ -148,15 +168,27 @@ void WifiManager::update() {
             _drawPortalScreen();
             lastDraw = millis();
         }
+
+        // Saved network came back (e.g. router rebooted): leave the portal
+        if (WiFi.getMode() == WIFI_AP_STA) {
+            if (WiFi.status() == WL_CONNECTED) ESP.restart();
+            static unsigned long lastRetry = 0;
+            if (millis() - lastRetry > 60000) {
+                lastRetry = millis();
+                String pass = _storage->getWifiPass();
+                WiFi.begin(_storage->getWifiSSID().c_str(), pass.length() ? pass.c_str() : NULL);
+            }
+        }
     } 
     else if (_state == WifiState::CONNECTING) {
         if (WiFi.status() == WL_CONNECTED) {
             _state = WifiState::CONNECTED;
             Serial.println("WiFi Connected!");
         } else if (millis() - _connectStartTime > 15000) {
-            // Timeout after 15s
+            // Timeout after 15s: open the setup portal instead of sitting offline
             _state = WifiState::FAILED;
-            Serial.println("WiFi Connect Failed");
+            Serial.println("WiFi Connect Failed, starting portal");
+            startPortal();
         } else {
             _drawConnectingScreen();
         }
