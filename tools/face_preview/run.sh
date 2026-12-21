@@ -1,0 +1,19 @@
+#!/bin/sh
+# Build the native preview and render out/sheet.png (all expressions) and out/anim.gif
+set -e
+cd "$(dirname "$0")"
+P=../..; L=$P/.pio/libdeps/esp32c3/Adafruit\ GFX\ Library
+mkdir -p out/sheet out/anim && rm -f out/sheet/* out/anim/*
+c++ -std=c++17 -O1 -w -DARDUINO=100 -Ishim -I$P/include -I"$L" -o out/preview preview.cpp \
+    $P/src/face_renderer.cpp $P/src/display_manager.cpp "$L/Adafruit_GFX.cpp"
+out/preview sheet out/sheet && out/preview anim out/anim
+cd out
+for f in sheet/*.pbm; do magick "$f" -negate -scale 300% -bordercolor '#333' -border 2 \
+    -gravity south -background black -fill white -splice 0x16 -font /System/Library/Fonts/Helvetica.ttc -pointsize 13 -annotate +0+1 "$(basename "$f" .pbm | cut -d_ -f2)" "${f%.pbm}.png"; done
+magick montage sheet/*.png -tile 5x -geometry +6+6 -background black sheet.png
+# other eye styles: Neutral, Happy, Angry, Sad, Love for each
+for st in 1 2 3; do mkdir -p style$st && rm -f style$st/*; ./preview sheet style$st $st; done
+magick montage $(for st in 1 2 3; do for e in 00 01 06 07 02; do echo style$st/${e}_*.pbm; done; done) \
+    -tile 5x -geometry 256x128+4+4 -filter point -background '#444' styles.png && magick styles.png -negate styles.png
+magick -delay 3.33 anim/*.pbm -negate -scale 300% -layers Optimize anim.gif
+echo "out/sheet.png out/anim.gif"

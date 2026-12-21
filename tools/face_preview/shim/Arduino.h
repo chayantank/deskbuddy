@@ -1,0 +1,36 @@
+#pragma once
+// Native shim: just enough Arduino for face_renderer + display_manager + Adafruit GFX
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <math.h>
+#include <string>
+#include <algorithm>
+class __FlashStringHelper;
+#define PROGMEM
+#define pgm_read_byte(a) (*(const uint8_t*)(a))
+#define pgm_read_word(a) (*(const uint16_t*)(a))
+#define pgm_read_dword(a) (*(const uint32_t*)(a))
+#define pgm_read_pointer(a) (*(void* const*)(a))
+typedef uint8_t byte;
+typedef bool boolean;
+using std::min; using std::max;
+extern unsigned long g_fakeMillis;
+inline unsigned long millis() { return g_fakeMillis; }
+inline void delay(unsigned long) {}
+inline long random(long hi) { return hi > 0 ? rand() % hi : 0; }
+inline long random(long lo, long hi) { return hi > lo ? lo + rand() % (hi - lo) : lo; }
+template<class T> T constrain(T x, T a, T b) { return x < a ? a : (x > b ? b : x); }
+#ifndef PI
+#define PI 3.14159265358979f
+#endif
+#define DEG_TO_RAD 0.017453292519943295f
+struct String : std::string {
+    using std::string::string;
+    String() {}
+    String(const std::string& s) : std::string(s) {}
+    String(int v) : std::string(std::to_string(v)) {}
+};
+#include "Print.h"
+inline uint32_t esp_random() { return (uint32_t)rand(); }
+inline float radians(float d) { return d * DEG_TO_RAD; }

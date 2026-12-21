@@ -36,43 +36,48 @@ enum class Expression {
     PLAYFUL,
     CHILL,
     PARTY,
+    // v2 cute set
+    GIGGLE,
+    SQUEEZE,     // >_<
+    SHINY,       // big sparkly eyes
+    SHY,
+    PROUD,
+    CRYING,
+    SCARED,
+    CURIOUS,
+    THINKING,
+    KISS,
+    GRUMPY,
+    CELEBRATE,
+    HUMMING,
     COUNT  // total number of expressions
 };
 
-// Eye parameters (fully parametric)
-struct EyeParams {
-    float x, y;           // center position
-    float width, height;  // ellipse dimensions
-    float pupilX, pupilY; // pupil offset from center (-1 to 1)
-    float pupilSize;      // pupil radius
-    float openness;       // 0.0 = closed, 1.0 = fully open
-    float squint;         // 0.0 = none, 1.0 = full squint
-    float roundness;      // corner radius factor
-    bool isHeart;         // draw as heart shape
-    bool isStar;          // draw as star shape
-    bool isSpiral;        // draw as spiral (dizzy)
-    bool isCool;          // draw as rectangle (sunglasses)
+// One eye, eyes-only face. Emotion comes from size and eyelids, not pupils or a mouth.
+enum class EyeShape : uint8_t { NORMAL, HEART, STAR, SPIRAL, CHEVRON };
+enum class Particle : uint8_t { NONE, HEART, NOTE, SPARKLE, CONFETTI };
+
+struct Eye {
+    float w, h, r;        // size and corner radius (px)
+    float dx, dy;         // offset from the eye's home position (px)
+    float lidTop;         // 0..1 flat upper lid (tired, unimpressed)
+    float slant;          // -1..1 angled upper lid: + inner corner down (angry), - outer down (sad)
+    float lidBottom;      // 0..1 cheek pushing up from below (happy arch)
+    EyeShape shape;
+    bool shine;           // anime-style catchlights
 };
 
-// Mouth parameters
-struct MouthParams {
-    float x, y;           // center position
-    float width;          // mouth width
-    float curve;          // -1.0 = frown, 0.0 = flat, 1.0 = smile
-    float openness;       // 0.0 = closed line, 1.0 = fully open
-    bool isWavy;          // confused wavy mouth
-    bool isZigzag;        // angry zigzag mouth
-    bool hasTongue;       // tongue sticking out
-};
-
-// Face extras
-struct FaceExtras {
-    bool showBlush;       // blush marks on cheeks
-    bool showTear;        // tear drop
-    bool showZzz;         // sleeping Z's
-    bool showExclaim;     // exclamation mark
-    bool showSweat;       // sweat drop
-    float blushIntensity; // 0.0 - 1.0
+struct FaceParams {
+    Eye l, r;
+    float bounceAmp;      // px of rhythmic hop
+    float bounceHz;
+    bool bounceAlt;       // eyes hop out of phase
+    float jitter;         // px of tremble
+    bool blush, tear, zzz, sweat, sob;
+    char mark;            // '?', '!', '.' (thinking dots) or 0
+    Particle emit;        // particles this face gives off
+    uint16_t emitMs;
+    bool canBlink, canLook;
 };
 
 class FaceRenderer {
@@ -117,70 +122,77 @@ private:
     EyeStyle _eyeStyle = EyeStyle::CLASSIC_OVAL;
     Expression _currentExpr = Expression::NEUTRAL;
     Expression _targetExpr = Expression::NEUTRAL;
-    
-    // Animation & Micro-expression state
-    float _breathPhase = 0.0f;
-    float _transProgress = 1.0f;       // 0.0 to 1.0
+
+    // Expression blend: _cur = mix(_from, _to, eased t)
+    FaceParams _from, _to, _cur;
+    float _transProgress = 1.0f;
     uint16_t _transDuration = 300;
     unsigned long _transStartTime = 0;
     unsigned long _toastStartTime = 0;
-    
-    // Eye parameters (interpolated)
-    EyeParams _leftEye, _rightEye;
-    EyeParams _targetLeftEye, _targetRightEye;
-    MouthParams _mouth;
-    MouthParams _targetMouth;
-    FaceExtras _extras;
-    FaceExtras _targetExtras;
-    
-    // Blink system
-    unsigned long _nextBlinkTime = 0;
-    float _blinkProgress = 1.0f;       // 1.0 = open, 0.0 = closed
-    bool _blinkClosing = false;
-    unsigned long _blinkStartTime = 0;
-    bool _doDoubleBlink = false;
-    int _doubleBlinkCount = 0;
-    
-    // Idle look-around
-    unsigned long _nextLookTime = 0;
-    float _lookX = 0, _lookY = 0;
+    unsigned long _lastUpdate = 0;
+
+    // Springs (position + velocity) give overshoot and squash-and-stretch
+    float _lookX = 0, _lookY = 0, _lookVX = 0, _lookVY = 0;
     float _targetLookX = 0, _targetLookY = 0;
-    unsigned long _lookTransStart = 0;
-    
+    float _squash = 0, _squashV = 0;
+    unsigned long _nextLookTime = 0;
+
+    // Blink
+    unsigned long _nextBlinkTime = 0;
+    unsigned long _blinkStartTime = 0;
+    bool _blinking = false;
+    bool _doubleBlink = false;
+    uint16_t _blinkLenMs = 0;
+    float _blinkAmount = 0;          // 0 open .. 1 shut
+
+    // Idle habits (glance sweep, mood flashes, slow blinks)
+    enum class Habit : uint8_t { NONE, SWEEP };
+    Habit _habit = Habit::NONE;
+    unsigned long _habitStart = 0;
+    unsigned long _nextHabitTime = 0;
+
     // Idle timeout
     unsigned long _lastActivityTime = 0;
     bool _isIdleSleepy = false;
     bool _isIdleSleeping = false;
-    
-    // ZZZ animation
-    float _zzzPhase = 0;
-    
-    // Dizzy spiral angle
-    float _spiralAngle = 0;
-    
-    // Touch reaction
+
+    float _phase = 0;                // seconds, drives breathing/bounce/spin
+
+    // Touch / event reaction: return to resting mood after a while
     unsigned long _touchReactTime = 0;
     bool _touchReacting = false;
+    uint16_t _reactMs = 2000;
     int _touchCount = 0;
     unsigned long _lastTouchTime = 0;
-    
-    // Internal methods
-    void _setExpressionParams(Expression expr, EyeParams& le, EyeParams& re, MouthParams& m, FaceExtras& ex);
-    void _interpolateParams(float t);
-    void _updateBlink();
-    void _updateIdleLook();
-    void _updateIdleTimeout();
-    void _updateZzz();
-    
-    // Drawing
-    void _drawEye(const EyeParams& eye);
-    void _drawHeartEye(float cx, float cy, float size);
-    void _drawStarEye(float cx, float cy, float size);
-    void _drawSpiralEye(float cx, float cy, float size);
-    void _drawCoolEye(const EyeParams& eye);
-    void _drawMouth(const MouthParams& mouth);
-    void _drawExtras(const FaceExtras& extras);
-    void _drawBlush(float x, float y, float intensity);
-    void _drawTear(float x, float y);
-    void _drawZzz(float x, float y);
+
+    // One queued follow-up reaction (e.g. startled -> grumpy)
+    Expression _queued = Expression::COUNT;
+    uint16_t _queuedMs = 0;
+    unsigned long _lastDecay = 0;
+
+    struct Part { float x, y, vx, vy; uint16_t age, life; Particle type; };
+    static const int MAX_PARTS = 10;
+    Part _parts[MAX_PARTS] = {};
+    unsigned long _nextEmit = 0;
+
+    void _react(Expression e, uint16_t transMs, uint16_t holdMs = 2000);
+    void _queue(Expression e, uint16_t holdMs) { _queued = e; _queuedMs = holdMs; }
+    void _spawn(Particle t, float lx, float rx);
+    void _updateParticles(unsigned long now, float dt);
+    void _drawParticles();
+    void _drawMark();
+    static FaceParams _paramsFor(Expression e);
+    static FaceParams _mix(const FaceParams& a, const FaceParams& b, float t);
+    void _updateBlink(unsigned long now);
+    void _updateLook(unsigned long now, float dt);
+    void _updateHabits(unsigned long now);
+    void _updateIdleTimeout(unsigned long now);
+
+    void _drawEye(float cx, float cy, const Eye& e, float blink, float sq);
+    void _drawHeart(float cx, float cy, float s);
+    void _drawStar(float cx, float cy, float s);
+    void _drawSpiral(float cx, float cy, float s, float spin);
+    void _drawChevron(float cx, float cy, float w, float h, bool pointRight);
+    void _applyStyle();
+    void _drawExtras(float lx, float ly, float rx, float ry);
 };

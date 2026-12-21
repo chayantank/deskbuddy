@@ -151,14 +151,14 @@ void AppSettings::render() {
                 break;
             case 3:
                 label = "Eye Style";
-                val = _eyeStyle == 0 ? "Classic" : (_eyeStyle == 1 ? "Vector" : (_eyeStyle == 2 ? "Neon" : "Cyber"));
+                val = _eyeStyle == 0 ? "Round" : (_eyeStyle == 1 ? "Square" : (_eyeStyle == 2 ? "Outline" : "Dots"));
                 break;
             case 4:
                 label = "Preview Face";
                 if (_face) {
                     snprintf(buf, sizeof(buf), "%d %s", _previewExprIndex + 1, _face->getExpressionName((Expression)_previewExprIndex));
                 } else {
-                    snprintf(buf, sizeof(buf), "%d/19", _previewExprIndex + 1);
+                    snprintf(buf, sizeof(buf), "%d/%d", _previewExprIndex + 1, (int)Expression::COUNT);
                 }
                 val = buf;
                 break;

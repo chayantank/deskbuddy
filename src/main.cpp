@@ -186,8 +186,8 @@ void loop() {
         }
         else if (g_currentApp == AppID::FACE) {
             if (ev == TouchEvent::TAP) {
-                // One-tap expression cycling directly on the Pet Face!
-                g_face.cycleNextExpression();
+                // Tap pets the buddy
+                g_face.onTouch();   // tap = pet; browse expressions in Settings > Preview Face
                 lastAutoCycle = millis();
             } else if (ev == TouchEvent::LONG_PRESS || ev == TouchEvent::HOLD) {
                 // Long press opens Main Menu Carousel!
