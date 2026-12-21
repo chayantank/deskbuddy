@@ -1,13 +1,39 @@
 // ============================================================================
-// DeskBuddy — World Info App Implementation
+// DeskBuddy — India Info App Implementation
+// Tap = next page, Press = refresh now. News headlines rotate on their own.
 // ============================================================================
 #include "app_world_info.h"
 #include "config.h"
 #include <WiFi.h>
 #include <HTTPClient.h>
-#include <WiFiClientSecure.h>
-#include <ArduinoJson.h>
-#include "icons.h"
+
+static const unsigned long HEADLINE_MS = 9000;   // time per headline
+static const unsigned long SCROLL_MS = 2500;     // time per 4-line window of a long headline
+
+// Indian digit grouping: 124890 -> "1,24,890"
+static String inr(long v) {
+    bool neg = v < 0;
+    String s = String(neg ? -v : v), out;
+    int n = s.length();
+    for (int i = 0; i < n; i++) {
+        out += s[i];
+        int left = n - 1 - i;
+        if (left > 0 && (left == 3 || (left > 3 && (left - 3) % 2 == 0))) out += ',';
+    }
+    return neg ? "-" + out : out;
+}
+
+// 25562.55 -> "25,562.55" (Indian grouping on the whole part)
+static String num(float v, int decimals) {
+    long whole = (long)fabsf(v);
+    String s = inr(whole);
+    if (decimals > 0) {
+        char frac[8];
+        snprintf(frac, sizeof(frac), "%.*f", decimals, fabsf(v) - whole);
+        s += (frac + 1);   // drop the leading "0"
+    }
+    return v < 0 ? "-" + s : s;
+}
 
 void AppWorldInfo::begin(DisplayManager* dm, Storage* storage) {
     _dm = dm;
@@ -15,322 +41,252 @@ void AppWorldInfo::begin(DisplayManager* dm, Storage* storage) {
 }
 
 void AppWorldInfo::onEnter() {
-    _scrollX = 0;
-    
-    // Fetch if empty or old for current category
-    if (_infoText[(int)_type].length() == 0 || millis() - _lastFetchTime[(int)_type] > INFO_REFRESH_MS) {
-        _fetchData(_type);
-    }
+    _headline = _lineOffset = 0;
+    _pageTimer = millis();
+    if (!_haveFeed || millis() - _lastFetch > INFO_REFRESH_MS) _fetch();
 }
 
-void AppWorldInfo::onExit() {
-}
+void AppWorldInfo::onExit() {}
 
 void AppWorldInfo::update() {
-    _scrollX++;
+    if (millis() - _lastFetch > INFO_REFRESH_MS) _fetch();
 }
 
 void AppWorldInfo::handleTouch(TouchEvent event) {
     if (event == TouchEvent::TAP) {
         _type = (InfoType)(((int)_type + 1) % (int)InfoType::COUNT);
-        _scrollX = 0;
-        
-        if (_infoText[(int)_type].length() == 0 || millis() - _lastFetchTime[(int)_type] > INFO_REFRESH_MS) {
-            _fetchData(_type);
-        }
+        _headline = _lineOffset = 0;
+        _pageTimer = millis();
     } else if (event == TouchEvent::LONG_PRESS) {
-        _fetchData(_type); // force refresh
+        _fetch();
     }
 }
+
+void AppWorldInfo::_fetch() {
+    _lastFetch = millis();
+    if (WiFi.status() != WL_CONNECTED) { _lastFetchFailed = true; return; }
+    HTTPClient http;
+    http.setTimeout(3000);   // LAN: normally answers in well under 100 ms
+    _lastFetchFailed = true;
+    if (http.begin(FEED_URL)) {
+        if (http.GET() == HTTP_CODE_OK) {
+            JsonDocument doc;
+            if (!deserializeJson(doc, http.getStream())) {
+                _feed = doc;
+                _haveFeed = true;
+                _lastFetchFailed = false;
+            }
+        }
+        http.end();
+    }
+}
+
+// ------------------------------------------------------------------ render ---
 
 void AppWorldInfo::render() {
     if (!_dm) return;
     Adafruit_SSD1306& d = _dm->display();
-    
+    d.setFont();
     d.setTextSize(1);
-    
-    // Header
-    const char* header = "";
+    d.setTextColor(SSD1306_WHITE);
+
+    if (!_haveFeed) {
+        _header("INDIA INFO");
+        _dm->drawCenteredText(WiFi.status() != WL_CONNECTED ? "WiFi disconnected" : "Pi feed offline", 28, 1);
+        _dm->drawCenteredText("Press to retry", 42, 1);
+        return;
+    }
+
     switch (_type) {
-        case InfoType::GOLD:       header = "GOLD PRICE (24K)"; break;
-        case InfoType::SPORTS:     header = "INDIA SPORTS"; break;
-        case InfoType::INDIA_NEWS: header = "INDIA NEWS"; break;
-        case InfoType::TECH:       header = "TECH HEADLINES"; break;
-        case InfoType::CRYPTO:     header = "CRYPTO (BTC/ETH)"; break;
-        case InfoType::QUOTE:      header = "DAILY QUOTE"; break;
-        case InfoType::FACT:       header = "RANDOM FACT"; break;
+        case InfoType::GOLD:          _renderGold(); break;
+        case InfoType::MARKETS:       _renderMarkets(); break;
+        case InfoType::MARKETS_MORE:  _renderMarketsMore(); break;
+        case InfoType::NEWS_INDIA:    _renderNews("india", "INDIA NEWS"); break;
+        case InfoType::NEWS_TOP:      _renderNews("top", "TOP STORIES"); break;
+        case InfoType::NEWS_BUSINESS: _renderNews("business", "BUSINESS"); break;
+        case InfoType::NEWS_SPORTS:   _renderNews("sports", "SPORTS"); break;
+        case InfoType::NEWS_TECH:     _renderNews("tech", "TECH"); break;
+        case InfoType::QUOTE:         _renderQuote(); break;
         default: break;
     }
-    
-    _dm->drawCenteredText(header, 2, 1);
-    d.drawLine(0, 12, SCREEN_W, 12, SSD1306_WHITE);
-    
-    if (_isFetching) {
-        _dm->drawCenteredText("Loading...", 32, 1);
-        return;
-    }
-    
-    String currText = _infoText[(int)_type];
-    String currAuthor = _authorText[(int)_type];
-    
-    if (currText.length() == 0) {
-        if (WiFi.status() != WL_CONNECTED) {
-            _dm->drawCenteredText("WiFi Disconnected", 32, 1);
-        } else {
-            _dm->drawCenteredText("Fetch failed", 28, 1);
-            _dm->drawCenteredText("Long press to retry", 40, 1);
-        }
-        return;
-    }
-    
-    // Content rendering based on type
-    if (_type == InfoType::GOLD || _type == InfoType::CRYPTO) {
-        d.setTextSize(1);
-        _dm->drawCenteredText(currText.c_str(), 24, 1);
-        if (currAuthor.length() > 0) {
-            _dm->drawCenteredText(currAuthor.c_str(), 42, 1);
-        }
-    } else {
-        // Multi-line word wrap if short, scroll if long
-        d.setTextSize(1);
-        _dm->drawScrollingText(currText.c_str(), 24, _scrollX, 1);
-        
-        if (currAuthor.length() > 0) {
-            _dm->drawCenteredText(currAuthor.c_str(), 44, 1);
-        }
-    }
-    
-    // Page indicators (7 dots centered)
-    int total = (int)InfoType::COUNT;
-    int dotSpacing = 6;
-    int startX = SCREEN_W / 2 - ((total - 1) * dotSpacing) / 2;
+
+    // Page dots, plus a hollow corner marker when the last refresh failed (showing older data)
+    int total = (int)InfoType::COUNT, sp = 5, x0 = SCREEN_W / 2 - ((total - 1) * sp) / 2;
     for (int i = 0; i < total; i++) {
-        int x = startX + i * dotSpacing;
-        if (i == (int)_type) {
-            d.fillCircle(x, 59, 2, SSD1306_WHITE);
+        if (i == (int)_type) d.fillRect(x0 + i * sp - 1, 62, 3, 2, SSD1306_WHITE);
+        else d.drawPixel(x0 + i * sp, 63, SSD1306_WHITE);
+    }
+    if (_lastFetchFailed) d.drawRect(0, 60, 4, 4, SSD1306_WHITE);
+}
+
+void AppWorldInfo::_header(const char* title, const char* right) {
+    Adafruit_SSD1306& d = _dm->display();
+    d.setCursor(0, 1);
+    d.print(title);
+    if (right) {
+        int16_t x1, y1; uint16_t w, h;
+        d.getTextBounds(right, 0, 0, &x1, &y1, &w, &h);
+        d.setCursor(SCREEN_W - w, 1);
+        d.print(right);
+    }
+    d.drawFastHLine(0, 10, SCREEN_W, SSD1306_WHITE);
+}
+
+// Right-aligned "^ +12.30 (+0.45%)" with an up/down triangle
+void AppWorldInfo::_drawChange(int y, float chg, float pct, int decimals) {
+    Adafruit_SSD1306& d = _dm->display();
+    char buf[28];
+    snprintf(buf, sizeof(buf), "%s%s (%+.2f%%)", chg >= 0 ? "+" : "", num(chg, decimals).c_str(), pct);
+    int16_t x1, y1; uint16_t w, h;
+    d.getTextBounds(buf, 0, 0, &x1, &y1, &w, &h);
+    int x = SCREEN_W - w;
+    d.setCursor(x, y);
+    d.print(buf);
+    int ax = x - 7;
+    if (chg >= 0) d.fillTriangle(ax, y + 6, ax + 4, y + 6, ax + 2, y + 1, SSD1306_WHITE);
+    else d.fillTriangle(ax, y + 1, ax + 4, y + 1, ax + 2, y + 6, SSD1306_WHITE);
+}
+
+void AppWorldInfo::_renderGold() {
+    Adafruit_SSD1306& d = _dm->display();
+    JsonObject g = _feed["gold"];
+    if (g.isNull()) { _header("GOLD"); _dm->drawCenteredText("No gold data yet", 30, 1); return; }
+    _header("GOLD 24K IBJA", g["session"] | "");
+
+    String big = "Rs" + inr(g["g24"] | 0L);
+    d.setTextSize(2);
+    d.setCursor(0, 14);
+    d.print(big);
+    d.setTextSize(1);
+
+    d.setCursor(0, 32);
+    d.print("10g");
+    if (!g["chg"].isNull()) _drawChange(32, g["chg"] | 0.0f, g["pct"] | 0.0f, 0);
+
+    d.setCursor(0, 42);
+    d.print("22K Rs" + inr(g["g22"] | 0L));
+    d.setCursor(0, 52);
+    d.print("Silver Rs" + inr(g["silver_kg"] | 0L) + "/kg");
+}
+
+void AppWorldInfo::_renderMarkets() {
+    Adafruit_SSD1306& d = _dm->display();
+    JsonObject m = _feed["markets"];
+    if (m.isNull()) { _header("MARKETS"); _dm->drawCenteredText("No market data yet", 30, 1); return; }
+    String state = m["state"] | "";
+    _header("MARKETS", state == "OPEN" ? "LIVE" : "CLOSED");
+
+    const char* names[] = {"NIFTY 50", "SENSEX"};
+    const char* keys[] = {"nifty", "sensex"};
+    for (int i = 0; i < 2; i++) {
+        JsonObject x = m[keys[i]];
+        int y = 13 + i * 22;
+        d.setCursor(0, y);
+        d.print(names[i]);
+        String v = num(x["v"] | 0.0f, 2);
+        int16_t x1, y1; uint16_t w, h;
+        d.getTextBounds(v.c_str(), 0, 0, &x1, &y1, &w, &h);
+        d.setCursor(SCREEN_W - w, y);
+        d.print(v);
+        _drawChange(y + 9, x["chg"] | 0.0f, x["pct"] | 0.0f, 2);
+    }
+    d.setCursor(0, 53);
+    d.print(m["trend"] | "");
+}
+
+void AppWorldInfo::_renderMarketsMore() {
+    Adafruit_SSD1306& d = _dm->display();
+    JsonObject m = _feed["markets"];
+    if (m.isNull()) { _header("MARKETS"); _dm->drawCenteredText("No market data yet", 30, 1); return; }
+    _header("MARKET MOOD", m["trend"] | "");
+
+    struct Row { const char* label; const char* key; int dec; };
+    const Row rows[] = {{"BANK", "banknifty", 0}, {"VIX", "vix", 2}, {"USD/INR", "usdinr", 2}};
+    for (int i = 0; i < 3; i++) {
+        JsonObject x = m[rows[i].key];
+        int y = 13 + i * 10;
+        char buf[28];
+        d.setCursor(0, y);
+        d.print(rows[i].label);
+        snprintf(buf, sizeof(buf), "%s %+.2f%%", num(x["v"] | 0.0f, rows[i].dec).c_str(), (float)(x["pct"] | 0.0f));
+        int16_t x1, y1; uint16_t w, h;
+        d.getTextBounds(buf, 0, 0, &x1, &y1, &w, &h);
+        d.setCursor(SCREEN_W - w, y);
+        d.print(buf);
+    }
+    char buf[32];
+    snprintf(buf, sizeof(buf), "Nifty week %+.2f%%", (float)(m["nifty"]["week_pct"] | 0.0f));
+    d.setCursor(0, 44);
+    d.print(buf);
+    snprintf(buf, sizeof(buf), "Stocks %d up %d down", (int)(m["adv"] | 0), (int)(m["dec"] | 0));
+    d.setCursor(0, 53);
+    d.print(buf);
+}
+
+// Word-wrap to 21-character lines (6 px font on 128 px)
+int AppWorldInfo::_wrap(const char* text, String* lines, int maxLines) {
+    const int W = 21;
+    int n = 0;
+    String word, line;
+    for (const char* p = text;; p++) {
+        if (*p == ' ' || *p == 0) {
+            if (line.length() && line.length() + 1 + word.length() > W) {
+                if (n < maxLines) lines[n++] = line;
+                line = "";
+            }
+            while (word.length() > W) {   // very long word: hard split
+                if (n < maxLines) lines[n++] = word.substring(0, W);
+                word = word.substring(W);
+            }
+            if (word.length()) line += (line.length() ? " " : "") + word;
+            word = "";
+            if (*p == 0) break;
         } else {
-            d.drawPixel(x, 59, SSD1306_WHITE);
+            word += *p;
         }
+    }
+    if (line.length() && n < maxLines) lines[n++] = line;
+    return n;
+}
+
+void AppWorldInfo::_renderNews(const char* key, const char* title) {
+    Adafruit_SSD1306& d = _dm->display();
+    JsonArray items = _feed["news"][key];
+    int count = items.isNull() ? 0 : items.size();
+    char pos[8];
+    snprintf(pos, sizeof(pos), "%d/%d", count ? _headline + 1 : 0, count);
+    _header(title, pos);
+    if (!count) { _dm->drawCenteredText("No headlines yet", 30, 1); return; }
+
+    String lines[8];
+    int n = _wrap(items[_headline % count] | "", lines, 8);
+    // Long headlines scroll by whole lines; then the next headline comes in
+    unsigned long t = millis() - _pageTimer;
+    int windows = max(1, n - 3);
+    if (t > (unsigned long)(_lineOffset + 1) * (HEADLINE_MS / windows) && _lineOffset < windows - 1) _lineOffset++;
+    if (t > HEADLINE_MS) {
+        _headline = (_headline + 1) % count;
+        _lineOffset = 0;
+        _pageTimer = millis();
+    }
+    for (int i = 0; i < 4 && _lineOffset + i < n; i++) {
+        d.setCursor(0, 14 + i * 11);
+        d.print(lines[_lineOffset + i]);
     }
 }
 
-void AppWorldInfo::_fetchData(InfoType type) {
-    if (WiFi.status() != WL_CONNECTED) return;
-    
-    _isFetching = true;
-    
-    switch (type) {
-        case InfoType::GOLD:       _fetchGold(); break;
-        case InfoType::SPORTS:     _fetchSports(); break;
-        case InfoType::INDIA_NEWS: _fetchIndiaNews(); break;
-        case InfoType::TECH:       _fetchTechNews(); break;
-        case InfoType::CRYPTO:     _fetchCrypto(); break;
-        case InfoType::QUOTE:      _fetchQuote(); break;
-        case InfoType::FACT:       _fetchFact(); break;
-        default: break;
+void AppWorldInfo::_renderQuote() {
+    Adafruit_SSD1306& d = _dm->display();
+    _header("QUOTE OF THE HOUR");
+    String lines[5];
+    int n = _wrap(_feed["quote"]["text"] | "", lines, 5);
+    for (int i = 0; i < n; i++) {
+        d.setCursor(0, 12 + i * 9);
+        d.print(lines[i]);
     }
-    
-    _lastFetchTime[(int)type] = millis();
-    _isFetching = false;
-    _scrollX = 0;
-}
-
-void AppWorldInfo::_fetchGold() {
-    WiFiClientSecure client;
-    client.setInsecure();
-    HTTPClient http;
-    http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-    http.setTimeout(7000);
-    
-    if (http.begin(client, API_GOLD)) {
-        int code = http.GET();
-        if (code == HTTP_CODE_OK) {
-            String payload = http.getString();
-            JsonDocument doc;
-            DeserializationError err = deserializeJson(doc, payload);
-            if (!err) {
-                float priceOzUsd = doc["price"].as<float>();
-                if (priceOzUsd <= 0 && doc["price"].is<const char*>()) {
-                    priceOzUsd = atof(doc["price"].as<const char*>());
-                }
-                
-                if (priceOzUsd > 0) {
-                    // 1 troy oz = 31.1035g
-                    float priceGramUsd = priceOzUsd / 31.1035f;
-                    float usdInr = 86.5f;
-                    
-                    // Include Indian import duty & GST (18%) for accurate retail 24K 10g price
-                    int price10gInr = (int)round(priceGramUsd * 10.0f * usdInr * 1.18f);
-                    
-                    char buf1[32], buf2[32];
-                    snprintf(buf1, sizeof(buf1), "Rs %d / 10g (24K)", price10gInr);
-                    snprintf(buf2, sizeof(buf2), "$%d / oz spot", (int)round(priceOzUsd));
-                    
-                    _infoText[(int)InfoType::GOLD] = buf1;
-                    _authorText[(int)InfoType::GOLD] = buf2;
-                }
-            }
-        }
-        http.end();
-    }
-}
-
-void AppWorldInfo::_fetchSports() {
-    HTTPClient http;
-    http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-    http.setTimeout(7000);
-    
-    if (http.begin(API_NEWS_SPORTS)) {
-        int code = http.GET();
-        if (code == HTTP_CODE_OK) {
-            String payload = http.getString();
-            JsonDocument doc;
-            DeserializationError err = deserializeJson(doc, payload);
-            if (!err && doc["data"].is<JsonArray>() && doc["data"].size() > 0) {
-                const char* title = doc["data"][0]["title"];
-                if (title) {
-                    _infoText[(int)InfoType::SPORTS] = title;
-                    _authorText[(int)InfoType::SPORTS] = "India Sports";
-                }
-            }
-        }
-        http.end();
-    }
-}
-
-void AppWorldInfo::_fetchIndiaNews() {
-    HTTPClient http;
-    http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-    http.setTimeout(7000);
-    
-    if (http.begin(API_NEWS_INDIA)) {
-        int code = http.GET();
-        if (code == HTTP_CODE_OK) {
-            String payload = http.getString();
-            JsonDocument doc;
-            DeserializationError err = deserializeJson(doc, payload);
-            if (!err && doc["data"].is<JsonArray>() && doc["data"].size() > 0) {
-                const char* title = doc["data"][0]["title"];
-                if (title) {
-                    _infoText[(int)InfoType::INDIA_NEWS] = title;
-                    _authorText[(int)InfoType::INDIA_NEWS] = "India Headlines";
-                }
-            }
-        }
-        http.end();
-    }
-}
-
-void AppWorldInfo::_fetchTechNews() {
-    HTTPClient http;
-    http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-    http.setTimeout(7000);
-    
-    if (http.begin(API_NEWS_TECH)) {
-        int code = http.GET();
-        if (code == HTTP_CODE_OK) {
-            String payload = http.getString();
-            JsonDocument doc;
-            DeserializationError err = deserializeJson(doc, payload);
-            if (!err && doc["data"].is<JsonArray>() && doc["data"].size() > 0) {
-                const char* title = doc["data"][0]["title"];
-                if (title) {
-                    _infoText[(int)InfoType::TECH] = title;
-                    _authorText[(int)InfoType::TECH] = "Tech News";
-                }
-            }
-        }
-        http.end();
-    }
-}
-
-void AppWorldInfo::_fetchCrypto() {
-    WiFiClientSecure client;
-    client.setInsecure();
-    HTTPClient http;
-    http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-    http.setTimeout(7000);
-    
-    float btcPrice = 0, ethPrice = 0;
-    
-    if (http.begin(client, API_CRYPTO_BTC)) {
-        int code = http.GET();
-        if (code == HTTP_CODE_OK) {
-            String payload = http.getString();
-            JsonDocument doc;
-            if (!deserializeJson(doc, payload)) {
-                btcPrice = doc["price"].as<float>();
-            }
-        }
-        http.end();
-    }
-    
-    if (http.begin(client, API_CRYPTO_ETH)) {
-        int code = http.GET();
-        if (code == HTTP_CODE_OK) {
-            String payload = http.getString();
-            JsonDocument doc;
-            if (!deserializeJson(doc, payload)) {
-                ethPrice = doc["price"].as<float>();
-            }
-        }
-        http.end();
-    }
-    
-    if (btcPrice > 0 || ethPrice > 0) {
-        char buf1[32], buf2[32];
-        snprintf(buf1, sizeof(buf1), "BTC: $%d", (int)round(btcPrice));
-        snprintf(buf2, sizeof(buf2), "ETH: $%d", (int)round(ethPrice));
-        _infoText[(int)InfoType::CRYPTO] = buf1;
-        _authorText[(int)InfoType::CRYPTO] = buf2;
-    }
-}
-
-void AppWorldInfo::_fetchQuote() {
-    WiFiClientSecure client;
-    client.setInsecure();
-    HTTPClient http;
-    http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-    http.setTimeout(7000);
-    
-    if (http.begin(client, API_QUOTES)) {
-        int code = http.GET();
-        if (code == HTTP_CODE_OK) {
-            String payload = http.getString();
-            JsonDocument doc;
-            DeserializationError err = deserializeJson(doc, payload);
-            if (!err && doc.is<JsonArray>() && doc.size() > 0) {
-                const char* q = doc[0]["q"];
-                const char* a = doc[0]["a"];
-                if (q) _infoText[(int)InfoType::QUOTE] = String("\"") + q + "\"";
-                if (a) _authorText[(int)InfoType::QUOTE] = String("- ") + a;
-            }
-        }
-        http.end();
-    }
-}
-
-void AppWorldInfo::_fetchFact() {
-    WiFiClientSecure client;
-    client.setInsecure();
-    HTTPClient http;
-    http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-    http.setTimeout(7000);
-    
-    if (http.begin(client, API_FACTS)) {
-        int code = http.GET();
-        if (code == HTTP_CODE_OK) {
-            String payload = http.getString();
-            JsonDocument doc;
-            DeserializationError err = deserializeJson(doc, payload);
-            if (!err) {
-                const char* text = doc["text"];
-                if (text) {
-                    _infoText[(int)InfoType::FACT] = text;
-                    _authorText[(int)InfoType::FACT] = "Random Fact";
-                }
-            }
-        }
-        http.end();
-    }
+    String by = String("- ") + (const char*)(_feed["quote"]["by"] | "");
+    int16_t x1, y1; uint16_t w, h;
+    d.getTextBounds(by.c_str(), 0, 0, &x1, &y1, &w, &h);
+    d.setCursor(SCREEN_W - w, 54);
+    d.print(by);
 }

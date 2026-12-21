@@ -30,6 +30,8 @@ struct String : std::string {
     String() {}
     String(const std::string& s) : std::string(s) {}
     String(int v) : std::string(std::to_string(v)) {}
+    String(long v) : std::string(std::to_string(v)) {}
+    String substring(size_t a, size_t b = npos) const { return String(substr(a, b == npos ? npos : b - a)); }
 };
 #include "Print.h"
 inline uint32_t esp_random() { return (uint32_t)rand(); }

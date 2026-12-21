@@ -1,27 +1,32 @@
 #pragma once
 // ============================================================================
-// DeskBuddy — World Info App
+// DeskBuddy — India Info App
+// Real data from the Pi feed service (server/feed.py): IBJA gold, Nifty/Sensex,
+// India news headlines and an Indian quote. One small HTTP request on the LAN.
 // ============================================================================
 #include <Arduino.h>
+#include <ArduinoJson.h>
 #include "display_manager.h"
 #include "storage.h"
 #include "touch_input.h"
 
 enum class InfoType {
     GOLD,
-    SPORTS,
-    INDIA_NEWS,
-    TECH,
-    CRYPTO,
+    MARKETS,
+    MARKETS_MORE,
+    NEWS_INDIA,
+    NEWS_TOP,
+    NEWS_BUSINESS,
+    NEWS_SPORTS,
+    NEWS_TECH,
     QUOTE,
-    FACT,
     COUNT
 };
 
 class AppWorldInfo {
 public:
     void begin(DisplayManager* dm, Storage* storage);
-    
+
     void onEnter();
     void onExit();
     void update();
@@ -31,23 +36,25 @@ public:
 private:
     DisplayManager* _dm = nullptr;
     Storage* _storage = nullptr;
-    
+
     InfoType _type = InfoType::GOLD;
-    bool _isFetching = false;
-    
-    String _infoText[(int)InfoType::COUNT];
-    String _authorText[(int)InfoType::COUNT];
-    unsigned long _lastFetchTime[(int)InfoType::COUNT] = {0};
-    
-    // For scrolling long text
-    int16_t _scrollX = 0;
-    
-    void _fetchData(InfoType type);
-    void _fetchGold();
-    void _fetchSports();
-    void _fetchIndiaNews();
-    void _fetchTechNews();
-    void _fetchCrypto();
-    void _fetchQuote();
-    void _fetchFact();
+    JsonDocument _feed;                // last good feed
+    bool _haveFeed = false;
+    bool _lastFetchFailed = false;
+    unsigned long _lastFetch = 0;
+
+    // News: which headline, and which 4-line window of it
+    int _headline = 0;
+    int _lineOffset = 0;
+    unsigned long _pageTimer = 0;
+
+    void _fetch();
+    void _header(const char* title, const char* right = nullptr);
+    void _renderGold();
+    void _renderMarkets();
+    void _renderMarketsMore();
+    void _renderNews(const char* key, const char* title);
+    void _renderQuote();
+    int _wrap(const char* text, String* lines, int maxLines);
+    void _drawChange(int y, float chg, float pct, int decimals);
 };

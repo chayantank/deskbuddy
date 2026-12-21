@@ -76,6 +76,17 @@ This project is built using **PlatformIO**.
 
 ---
 
+## India Info Feed (runs on a Raspberry Pi / any always-on Linux box)
+
+The Info app shows real Indian data gathered by `server/feed.py` (Python 3, standard library only) and served as one small JSON on your LAN:
+
+- **Gold:** IBJA benchmark rates (24K, 22K, silver), Rs per 10 g excl. 3% GST, change vs the previous trading day
+- **Markets:** Nifty 50, Sensex, Bank Nifty, India VIX, USD/INR, open/closed, day trend and breadth (Moneycontrol)
+- **News:** The Hindu (India), Times of India (top, sports), Economic Times (markets), Gadgets360 (tech)
+- **Quote:** a well-attributed Indian quote, changing every hour
+
+Run it with `python3 server/feed.py --port 8450` (or as a systemd service), then set `#define FEED_URL "http://<pi-ip>:8450/feed"` in `include/local_config.h`. Markets refresh every minute during trading hours, gold every 30 min, news every 10 min.
+
 ## Usage & Touch Gestures
 
 One touch pad, three gestures. They mean the same thing on every screen:

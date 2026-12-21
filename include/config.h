@@ -33,18 +33,10 @@
 
 // --- APIs (all free, no key required) ---
 #define API_WEATHER         "https://api.open-meteo.com/v1/forecast"
-#define API_QUOTES          "https://zenquotes.io/api/random"
-#define API_FACTS           "https://uselessfacts.jsph.pl/api/v2/facts/random?language=en"
-#define API_GOLD            "https://api.binance.com/api/v3/ticker/price?symbol=PAXGUSDT"
-#define API_NEWS_SPORTS     "http://inshortsapi.vercel.app/news?category=sports"
-#define API_NEWS_INDIA      "http://inshortsapi.vercel.app/news?category=national"
-#define API_NEWS_TECH       "http://inshortsapi.vercel.app/news?category=technology"
-#define API_CRYPTO_BTC      "https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT"
-#define API_CRYPTO_ETH      "https://api.binance.com/api/v3/ticker/price?symbol=ETHUSDT"
 
 // --- API Refresh Intervals (ms) ---
 #define WEATHER_REFRESH_MS      900000UL    // 15 min
-#define INFO_REFRESH_MS         300000UL    // 5 min
+#define INFO_REFRESH_MS         120000UL    // 2 min (the Pi caches; this request is cheap)
 
 // --- Face Animation ---
 #define BLINK_MIN_INTERVAL_MS   2000
@@ -67,6 +59,11 @@
 
 #ifndef SERVER_DISPLAY_NAME
 #define SERVER_DISPLAY_NAME     "PI SERVER"
+#endif
+
+// India info feed served by server/feed.py on the Pi (set the real URL in local_config.h)
+#ifndef FEED_URL
+#define FEED_URL                "http://x.x.x.x:8450/feed"
 #endif
 
 // --- Menu ---

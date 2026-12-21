@@ -18,3 +18,15 @@ magick montage $(for st in 1 2 3; do for e in 00 01 06 07 02; do echo style$st/$
     -tile 5x -geometry 256x128+4+4 -filter point -background '#444' styles.png && magick styles.png -negate styles.png
 magick -delay 3.33 anim/*.pbm -negate -scale 300% -layers Optimize anim.gif
 echo "out/sheet.png out/anim.gif"
+# India Info pages, rendered from a saved feed (fetch one with: curl http://<pi>:8450/feed > out/feed.json)
+if [ -f out/feed.json ]; then
+  cd ..
+  L=$P/.pio/libdeps/esp32c3
+  c++ -std=c++17 -O1 -w -DARDUINO=100 -DARDUINOJSON_ENABLE_ARDUINO_STRING=0 -DARDUINOJSON_ENABLE_ARDUINO_STREAM=0 \
+      -DARDUINOJSON_ENABLE_ARDUINO_PRINT=0 -DARDUINOJSON_ENABLE_PROGMEM=0 -DARDUINOJSON_ENABLE_STD_STREAM=1 \
+      -Ishim -I$P/include -I"$L/Adafruit GFX Library" -I$L/ArduinoJson/src -o out/info_preview info_preview.cpp \
+      $P/src/app_world_info.cpp $P/src/display_manager.cpp "$L/Adafruit GFX Library/Adafruit_GFX.cpp"
+  mkdir -p out/info && out/info_preview out/feed.json out/info
+  magick montage out/info/*.pbm -tile 3x -geometry 384x192+4+4 -filter point -background '#444' out/info.png && magick out/info.png -negate out/info.png
+  echo "out/info.png"
+fi
