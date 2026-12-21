@@ -97,7 +97,7 @@ One touch pad, three gestures. They mean the same thing on every screen:
 | **Hold ~0.5 s, then let go** | Select / open |
 | **Keep holding 1.5 s** | Back one level: app → menu → face |
 
-A small ring in the top-right corner fills while you hold, so you can see which one you'll get. It thickens once letting go would mean "select".
+While you hold, the screen tells you what will happen: a small ring fills for half a second, then "LET GO: OPEN" (or CHANGE, START, REFRESH) appears with a bar filling toward "back".
 
 - **Face:** any touch pets it (tap fast for hearts; rest your finger and its eyes melt happily). Keep holding 1.5 s to open the menu.
 - **Menu:** tap = next app, hold-and-release = open it, keep holding = back to the face. It returns to the face by itself after 10 s.

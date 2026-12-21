@@ -82,26 +82,62 @@ void setup() {
     g_wifi.autoConnect();
 }
 
-// While the pad is held: a ring in the corner fills toward HOLD (back). The ring thickens once
-// releasing would count as LONG_PRESS (select). In games it appears late, as the hold-to-exit hint.
+// What letting go after a press does on the current screen (shown while the pad is held)
+static const char* pressAction() {
+    if (g_menu.isActive()) return "OPEN";
+    switch (g_currentApp) {
+        case AppID::SETTINGS: return "CHANGE";
+        case AppID::GAMES:    return "START";
+        case AppID::CLOCK:    return "START/STOP";
+        default:              return "REFRESH";
+    }
+}
+
+// While the pad is held, say what will happen. Lists and apps: a corner ring fills in 0.5 s,
+// then "LET GO: OPEN" appears with a bar that fills toward HOLD (back). Face: holding opens
+// the menu. Games: holding leaves the game.
 void drawHoldRing() {
     if (!g_touch.isTouching()) return;
     unsigned long held = g_touch.touchDuration();
-    bool playing = g_currentApp == AppID::GAMES && appGames.inGame() && !g_menu.isActive();
-    if (held < (playing ? 700UL : 150UL)) return;   // in games, only once it's clearly a hold-to-exit
-    Adafruit_SSD1306& d = g_display.display();
-    const int cx = 119, cy = 8, r = 6;
-    float p = min(1.0f, (float)held / TOUCH_HOLD_MS);
-    d.fillCircle(cx, cy, r + 2, SSD1306_BLACK);
-    d.drawCircle(cx, cy, r, SSD1306_WHITE);
     bool onFace = g_currentApp == AppID::FACE && !g_menu.isActive();
-    if (held >= TOUCH_LONG_PRESS_MS && !onFace) d.drawCircle(cx, cy, r - 1, SSD1306_WHITE);
-    if (onFace && held >= 600) {   // teach the one hidden gesture
-        d.fillRect(0, 54, SCREEN_W, 10, SSD1306_BLACK);
-        g_display.drawCenteredText("keep holding: menu", 55, 1);
+    bool playing = g_currentApp == AppID::GAMES && appGames.inGame() && !g_menu.isActive();
+    if (held < (playing ? 700UL : 150UL)) return;
+    Adafruit_SSD1306& d = g_display.display();
+
+    if (onFace || playing) {   // one action only: hold to the end
+        const int cx = 119, cy = 8, r = 6;
+        float p = min(1.0f, (float)held / TOUCH_HOLD_MS);
+        d.fillCircle(cx, cy, r + 2, SSD1306_BLACK);
+        d.drawCircle(cx, cy, r, SSD1306_WHITE);
+        for (float a = 0; a < p * 2 * PI; a += 0.12f)
+            d.drawLine(cx, cy, cx + (int)roundf(sinf(a) * r), cy - (int)roundf(cosf(a) * r), SSD1306_WHITE);
+        if (held >= 600) {
+            d.fillRect(0, 54, SCREEN_W, 10, SSD1306_BLACK);
+            g_display.drawCenteredText(onFace ? "keep holding: menu" : "keep holding: exit", 55, 1);
+        }
+        return;
     }
-    for (float a = 0; a < p * 2 * PI; a += 0.12f)   // clockwise from 12 o'clock
-        d.drawLine(cx, cy, cx + (int)roundf(sinf(a) * r), cy - (int)roundf(cosf(a) * r), SSD1306_WHITE);
+
+    if (held < TOUCH_LONG_PRESS_MS) {   // ring fills: "a press is coming"
+        const int cx = 119, cy = 8, r = 6;
+        float p = (float)(held - 150) / (TOUCH_LONG_PRESS_MS - 150);
+        d.fillCircle(cx, cy, r + 2, SSD1306_BLACK);
+        d.drawCircle(cx, cy, r, SSD1306_WHITE);
+        for (float a = 0; a < p * 2 * PI; a += 0.12f)
+            d.drawLine(cx, cy, cx + (int)roundf(sinf(a) * r), cy - (int)roundf(cosf(a) * r), SSD1306_WHITE);
+        return;
+    }
+    // Ready: big inverted "LET GO: <action>", and a bar that fills toward "back"
+    char buf[24];
+    snprintf(buf, sizeof(buf), "LET GO: %s", pressAction());
+    d.fillRect(0, 41, SCREEN_W, 23, SSD1306_BLACK);
+    d.fillRoundRect(0, 41, SCREEN_W, 12, 3, SSD1306_WHITE);
+    d.setTextColor(SSD1306_BLACK);
+    g_display.drawCenteredText(buf, 43, 1);
+    d.setTextColor(SSD1306_WHITE);
+    g_display.drawCenteredText("keep holding: back", 54, 1);
+    float back = min(1.0f, (float)(held - TOUCH_LONG_PRESS_MS) / (TOUCH_HOLD_MS - TOUCH_LONG_PRESS_MS));
+    d.drawFastHLine(0, 63, (int)(back * SCREEN_W), SSD1306_WHITE);
 }
 
 void switchApp(AppID newApp) {
