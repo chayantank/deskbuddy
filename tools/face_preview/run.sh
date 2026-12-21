@@ -6,6 +6,7 @@ P=../..; L=$P/.pio/libdeps/esp32c3/Adafruit\ GFX\ Library
 mkdir -p out/sheet out/anim && rm -f out/sheet/* out/anim/*
 c++ -std=c++17 -O1 -w -DARDUINO=100 -Ishim -I$P/include -I"$L" -o out/preview preview.cpp \
     $P/src/face_renderer.cpp $P/src/display_manager.cpp "$L/Adafruit_GFX.cpp"
+c++ -std=c++17 -w -DARDUINO=100 -Ishim -I$P/include -o out/touch_test touch_test.cpp $P/src/touch_input.cpp && out/touch_test
 out/preview sheet out/sheet && out/preview anim out/anim
 cd out
 for f in sheet/*.pbm; do magick "$f" -negate -scale 300% -bordercolor '#333' -border 2 \

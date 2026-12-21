@@ -8,6 +8,7 @@
 #include <string>
 
 unsigned long g_fakeMillis = 0;
+int g_fakePin = 0;
 TwoWire Wire;
 void (*g_onDisplay)(const uint8_t*) = nullptr;
 

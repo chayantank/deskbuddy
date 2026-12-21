@@ -34,6 +34,7 @@ public:
     void update();
     void render();
     void handleTouch(TouchEvent event);
+    bool inGame() const { return _selectedGame != GameID::NONE; }
 
 private:
     DisplayManager* _dm = nullptr;

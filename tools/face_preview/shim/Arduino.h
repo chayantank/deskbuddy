@@ -34,3 +34,9 @@ struct String : std::string {
 #include "Print.h"
 inline uint32_t esp_random() { return (uint32_t)rand(); }
 inline float radians(float d) { return d * DEG_TO_RAD; }
+#define HIGH 1
+#define LOW 0
+#define INPUT 0
+extern int g_fakePin;
+inline void pinMode(int, int) {}
+inline int digitalRead(int) { return g_fakePin; }

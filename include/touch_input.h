@@ -5,13 +5,17 @@
 #include <Arduino.h>
 #include "config.h"
 
+// One-touch gesture model, same meaning on every screen:
+//   PRESS       finger down (instant; games act on this)
+//   TAP         released before TOUCH_LONG_PRESS_MS: next / main action, no double-tap wait
+//   LONG_PRESS  released between TOUCH_LONG_PRESS_MS and TOUCH_HOLD_MS: select
+//   HOLD        still held at TOUCH_HOLD_MS (fires once, while held): back one level
 enum class TouchEvent {
     NONE,
-    TAP,            // Quick press < 300ms
-    DOUBLE_TAP,     // Two taps within 400ms
-    LONG_PRESS,     // Hold 800ms-2s
-    HOLD,           // Hold 2s-5s
-    DEEP_HOLD       // Hold > 5s
+    PRESS,
+    TAP,
+    LONG_PRESS,
+    HOLD
 };
 
 // Callback function type
@@ -38,23 +42,8 @@ private:
     unsigned long _touchEnd = 0;
     unsigned long _lastDebounceTime = 0;
     
-    // Tap detection state machine
-    enum class TapState {
-        IDLE,
-        FIRST_DOWN,
-        FIRST_UP_WAITING,   // waiting to see if double-tap
-        SECOND_DOWN,
-        LONG_PRESSING,
-        HOLDING,
-        DEEP_HOLDING
-    };
-    
-    TapState _tapState = TapState::IDLE;
-    unsigned long _firstTapTime = 0;
-    bool _longPressFired = false;
     bool _holdFired = false;
-    bool _deepHoldFired = false;
-    
+
     TouchCallback _callback = nullptr;
     
     TouchEvent _emitEvent(TouchEvent evt);

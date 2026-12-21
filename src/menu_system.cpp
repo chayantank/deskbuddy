@@ -132,11 +132,6 @@ void MenuSystem::handleTouch(TouchEvent event) {
             _targetScrollOffset += 40.0f; // itemWidth
             break;
             
-        case TouchEvent::DOUBLE_TAP:
-            // Back to face
-            _selectedApp = AppID::FACE;
-            break;
-            
         case TouchEvent::LONG_PRESS:
             // Select current
             _selectedApp = MENU_ITEMS[_currentIndex].id;

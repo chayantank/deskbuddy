@@ -45,12 +45,12 @@ void AppGames::handleTouch(TouchEvent event) {
             _startGame((GameID)_menuIndex);
         }
     } else {
-        // Route to active game with universal exit
-        if (event == TouchEvent::DOUBLE_TAP) {
-            // Exit game back to game menu
+        // In a game: act the moment the finger lands; holding exits to the games menu
+        if (event == TouchEvent::HOLD) {
             _exitCurrentGame();
             if (_face) _face->setExpression(Expression::NEUTRAL, 300);
-        } else {
+        } else if (event == TouchEvent::PRESS) {
+            event = TouchEvent::TAP;   // games treat a tap as their one action
             switch (_selectedGame) {
                 case GameID::DINO: if (_dino) _dino->handleTouch(event); break;
                 case GameID::FLAPPY: if (_flappy) _flappy->handleTouch(event); break;

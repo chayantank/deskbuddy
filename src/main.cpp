@@ -82,6 +82,22 @@ void setup() {
     g_wifi.autoConnect();
 }
 
+// While the pad is held: a ring in the corner fills toward HOLD (back). The ring thickens once
+// releasing would count as LONG_PRESS (select). Hidden in games, where holding means playing.
+void drawHoldRing() {
+    if (!g_touch.isTouching() || (g_currentApp == AppID::GAMES && appGames.inGame() && !g_menu.isActive())) return;
+    unsigned long held = g_touch.touchDuration();
+    if (held < 150) return;
+    Adafruit_SSD1306& d = g_display.display();
+    const int cx = 119, cy = 8, r = 6;
+    float p = min(1.0f, (float)held / TOUCH_HOLD_MS);
+    d.fillCircle(cx, cy, r + 2, SSD1306_BLACK);
+    d.drawCircle(cx, cy, r, SSD1306_WHITE);
+    if (held >= TOUCH_LONG_PRESS_MS) d.drawCircle(cx, cy, r - 1, SSD1306_WHITE);
+    for (float a = 0; a < p * 2 * PI; a += 0.12f)   // clockwise from 12 o'clock
+        d.drawLine(cx, cy, cx + (int)roundf(sinf(a) * r), cy - (int)roundf(cosf(a) * r), SSD1306_WHITE);
+}
+
 void switchApp(AppID newApp) {
     if (g_currentApp == newApp) return;
     
@@ -147,81 +163,65 @@ void loop() {
         }
     }
     
-    // 3. Frame rate cap
+    // 3. Read touch every pass (not once per frame) so games and taps feel instant
+    static TouchEvent pending[4];
+    static uint8_t pendingN = 0;
+    TouchEvent te = g_touch.update();
+    if (te != TouchEvent::NONE && pendingN < 4) pending[pendingN++] = te;
+
+    // Frame rate cap
     if (!g_display.endFrame()) {
         // Yield to let WiFi/background tasks run while waiting for frame time
-        delay(1); 
-        return; 
+        delay(1);
+        return;
     }
-    
+
     // --- FRAME START ---
     g_display.beginFrame();
-    
-    // 4. Input processing
-    TouchEvent ev = g_touch.update();
-    if (ev != TouchEvent::NONE) {
+
+    // 4. Input: Face -> (long press) Menu -> (long press) App; HOLD goes back one level
+    for (uint8_t i = 0; i < pendingN; i++) {
+        TouchEvent ev = pending[i];
+        lastAutoCycle = millis();   // any touch resets auto-cycle
+
         if (g_menu.isActive()) {
-            g_menu.handleTouch(ev);
-            if (g_menu.getSelectedApp() != AppID::NONE) {
-                AppID nextApp = g_menu.getSelectedApp();
-                g_menu.hide();
-                g_menu.clearSelectedApp();
-                switchApp(nextApp);
-                lastAutoCycle = millis(); // Reset auto-cycle on user action
-            }
-        }
-        else if (g_currentApp == AppID::GAMES) {
-            appGames.handleTouch(ev);
-            if (ev == TouchEvent::DOUBLE_TAP) {
-                switchApp(AppID::FACE);
-                lastAutoCycle = millis();
-            }
-        }
-        else if (g_currentApp == AppID::SETTINGS) {
-            appSettings.handleTouch(ev);
-            if (ev == TouchEvent::DOUBLE_TAP) {
-                switchApp(AppID::FACE);
-                lastAutoCycle = millis();
-            }
+            if (ev == TouchEvent::HOLD) { g_menu.hide(); switchApp(AppID::FACE); }
+            else g_menu.handleTouch(ev);
         }
         else if (g_currentApp == AppID::FACE) {
-            if (ev == TouchEvent::TAP) {
-                // Tap pets the buddy
-                g_face.onTouch();   // tap = pet; browse expressions in Settings > Preview Face
-                lastAutoCycle = millis();
-            } else if (ev == TouchEvent::LONG_PRESS || ev == TouchEvent::HOLD) {
-                // Long press opens Main Menu Carousel!
-                g_display.captureScreen();
-                g_menu.show();
-                lastAutoCycle = millis();
-            } else if (ev == TouchEvent::DOUBLE_TAP) {
-                switchApp(AppID::CLOCK);
-                lastAutoCycle = millis();
-            }
+            if (ev == TouchEvent::TAP) g_face.onTouch();                 // pet
+            else if (ev == TouchEvent::HOLD) g_face.onLongTouch();       // long pet
+            else if (ev == TouchEvent::LONG_PRESS) { g_display.captureScreen(); g_menu.show(); }
         }
-        else {
-            // TAP on other tabs (Clock, Weather, Info, Server) opens Menu!
-            if (ev == TouchEvent::TAP) {
-                g_display.captureScreen();
-                g_menu.show();
-                lastAutoCycle = millis();
-            } else if (ev == TouchEvent::DOUBLE_TAP) {
-                switchApp(AppID::FACE);
-                lastAutoCycle = millis();
-            } else {
-                // Route long-press or other gestures
-                switch (g_currentApp) {
-                    case AppID::FACE: g_face.onTouch(); break;
-                    case AppID::CLOCK: appClock.handleTouch(ev); break;
-                    case AppID::WEATHER: appWeather.handleTouch(ev); break;
-                    case AppID::WORLD_INFO: appWorldInfo.handleTouch(ev); break;
-                    case AppID::SERVER: appServer.handleTouch(ev); break;
-                    default: break;
-                }
+        else if (g_currentApp == AppID::GAMES && appGames.inGame()) {
+            appGames.handleTouch(ev);   // PRESS = play, HOLD = back to the games list
+        }
+        else if (ev == TouchEvent::HOLD) {
+            g_display.captureScreen();
+            g_menu.show();
+        }
+        else if (ev != TouchEvent::PRESS) {
+            switch (g_currentApp) {
+                case AppID::CLOCK: appClock.handleTouch(ev); break;
+                case AppID::WEATHER: appWeather.handleTouch(ev); break;
+                case AppID::WORLD_INFO: appWorldInfo.handleTouch(ev); break;
+                case AppID::SERVER: appServer.handleTouch(ev); break;
+                case AppID::GAMES: appGames.handleTouch(ev); break;
+                case AppID::SETTINGS: appSettings.handleTouch(ev); break;
+                default: break;
             }
         }
     }
-    
+    pendingN = 0;
+
+    // Menu picked an app, or timed out back to Face
+    if (g_menu.isActive() && g_menu.getSelectedApp() != AppID::NONE) {
+        AppID nextApp = g_menu.getSelectedApp();
+        g_menu.hide();
+        g_menu.clearSelectedApp();
+        switchApp(nextApp);
+    }
+
     // 5. Update logic
     if (g_menu.isActive()) {
         g_menu.update();
@@ -259,5 +259,7 @@ void loop() {
         }
     }
     
+    drawHoldRing();
+
     // (display.show() is called by endFrame() on the next loop iteration)
 }

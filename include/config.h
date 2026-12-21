@@ -18,11 +18,8 @@
 
 // --- Touch Timing (ms) ---
 #define TOUCH_DEBOUNCE_MS       30
-#define TOUCH_TAP_MAX_MS        250
-#define TOUCH_DOUBLE_GAP_MS     250
-#define TOUCH_LONG_PRESS_MS     650
-#define TOUCH_HOLD_MS           1800
-#define TOUCH_DEEP_HOLD_MS      4500
+#define TOUCH_LONG_PRESS_MS     500     // release after this = select
+#define TOUCH_HOLD_MS           1500    // held this long = back
 
 // --- WiFi AP (Captive Portal) ---
 #define AP_SSID         "DeskBuddy-Setup"

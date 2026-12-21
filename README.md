@@ -78,10 +78,21 @@ This project is built using **PlatformIO**.
 
 ## Usage & Touch Gestures
 
-- **Tap (Short Touch):** Cycle items, switch categories, or jump in games.
-- **Double-Tap:** Back button. Instantly returns to the main pet face from any app.
-- **Long Press (~1 sec):** Select / Action (e.g. force refresh API data or start timer).
-- **Deep Hold (>2 sec):** Advanced menu actions or Wi-Fi reset in Settings.
+One touch pad, three gestures. They mean the same thing on every screen:
+
+| Gesture | What it does |
+|---|---|
+| **Tap** | Next item / the screen's main action (instant, no double-tap wait) |
+| **Hold ~0.5 s, then let go** | Select / open |
+| **Keep holding 1.5 s** | Back one level: app → menu → face |
+
+A small ring in the top-right corner fills while you hold, so you can see which one you'll get. It thickens once letting go would mean "select".
+
+- **Face:** tap to pet it (tap fast for hearts, but don't overdo it), hold-and-release for the menu, keep holding for a long pet.
+- **Menu:** tap = next app, hold-and-release = open it, keep holding = back to the face. It returns to the face by itself after 10 s.
+- **Clock / Weather / Info / Server:** tap = next mode or view (stopwatch start/stop, forecast, info category, refresh), hold-and-release = that screen's action (reset, start timer, refresh).
+- **Games:** in a game, the touch counts the moment your finger lands; keep holding to leave the game.
+- **Settings:** tap = next row, hold-and-release = change it. Settings > Preview Face shows every expression.
 
 ---
 
