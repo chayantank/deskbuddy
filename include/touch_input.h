@@ -30,6 +30,7 @@ public:
     bool isTouching() const { return _touching; }
     unsigned long touchDuration() const;
     unsigned long timeSinceLastTouch() const;
+    unsigned long lastPressStart() const { return _touchStart; }
     
     // Register callback (optional)
     void setCallback(TouchCallback cb) { _callback = cb; }

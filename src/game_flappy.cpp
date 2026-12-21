@@ -135,13 +135,13 @@ void GameFlappy::render() {
     if (_state == State::READY) {
         _dm->drawCenteredText("FLAPPY BUDDY", 16, 1);
         _dm->drawCenteredText("Tap to Flap", 36, 1);
-        _dm->drawCenteredText("Hold: Exit", 54, 1);
+        _dm->drawCenteredText("Hold 2s: Exit", 54, 1);
     } else if (_state == State::GAME_OVER) {
         _dm->drawCenteredText("GAME OVER", 14, 1);
         char buf[24];
         snprintf(buf, sizeof(buf), "Score: %d  Hi: %d", _score, _highScore);
         _dm->drawCenteredText(buf, 32, 1);
         _dm->drawCenteredText("Tap to Retry", 46, 1);
-        _dm->drawCenteredText("Hold: Exit", 56, 1);
+        _dm->drawCenteredText("Hold 2s: Exit", 56, 1);
     }
 }

@@ -272,9 +272,9 @@ void AppClock::_renderStopwatch() {
         _dm->drawCenteredText("Tap: stop", 52, 1);
     } else {
         if (_swElapsed == 0) {
-            _dm->drawCenteredText("Press:start Tap:next", 52, 1);
+            _dm->drawCenteredText("Hold:start Tap:next", 52, 1);
         } else {
-            _dm->drawCenteredText("Press:go Tap:reset", 52, 1);
+            _dm->drawCenteredText("Hold:go Tap:reset", 52, 1);
         }
     }
 }
@@ -310,9 +310,9 @@ void AppClock::_renderTimer() {
         if (_tmrRemaining == 0) {
             _dm->drawCenteredText("DONE! Tap: reset", 52, 1);
         } else if (_tmrRemaining != _tmrPresets[_tmrPresetIdx] * 60000UL) {
-            _dm->drawCenteredText("Press:go Tap:reset", 52, 1);
+            _dm->drawCenteredText("Hold:go Tap:reset", 52, 1);
         } else {
-            _dm->drawCenteredText("Press:start Tap:time", 52, 1);
+            _dm->drawCenteredText("Hold:start Tap:time", 52, 1);
         }
     }
 }

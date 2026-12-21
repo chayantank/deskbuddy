@@ -207,11 +207,11 @@ void AppSettings::render() {
                 break;
             case 8:
                 label = "Reset WiFi";
-                val = _armedRow == 8 ? "Sure? Press" : "Press";
+                val = _armedRow == 8 ? "Sure? Hold" : "Hold";
                 break;
             case 9:
                 label = "Factory Rst";
-                val = _armedRow == 9 ? "Sure? Press" : "Press";
+                val = _armedRow == 9 ? "Sure? Hold" : "Hold";
                 break;
         }
         

@@ -120,18 +120,19 @@ void AppGames::_renderMenu() {
     Adafruit_SSD1306& d = _dm->display();
     
     d.setTextSize(1);
-    _dm->drawCenteredText("1-TAP GAMES", 2, 1);
+    _dm->drawCenteredText("GAMES", 2, 1);
     d.drawLine(0, 12, SCREEN_W, 12, SSD1306_WHITE);
     
     const char* gameNames[] = {
-        "DINO RUN",
-        "FLAPPY BIRD",
-        "STACK TOWER",
-        "REACTION TEST"
+        "DINO",
+        "FLAPPY",
+        "STACK",
+        "REACTION"
     };
     
     d.setTextSize(1);
-    _dm->drawCenteredText(gameNames[_menuIndex], 30, 2);
+    _dm->drawCenteredText(gameNames[_menuIndex], 22, 2);
+    _dm->drawCenteredText("Tap:next Hold:play", 44, 1);
     
     // Page Dots
     int startX = SCREEN_W / 2 - 12;

@@ -82,62 +82,30 @@ void setup() {
     g_wifi.autoConnect();
 }
 
-// What letting go after a press does on the current screen (shown while the pad is held)
-static const char* pressAction() {
-    if (g_menu.isActive()) return "OPEN";
-    switch (g_currentApp) {
-        case AppID::SETTINGS: return "CHANGE";
-        case AppID::GAMES:    return "START";
-        case AppID::CLOCK:    return "START/STOP";
-        default:              return "REFRESH";
-    }
+static void ring(float p) {   // corner ring, filled clockwise from 12 o'clock
+    Adafruit_SSD1306& d = g_display.display();
+    const int cx = 119, cy = 8, r = 6;
+    d.fillCircle(cx, cy, r + 2, SSD1306_BLACK);
+    d.drawCircle(cx, cy, r, SSD1306_WHITE);
+    for (float a = 0; a < p * 2 * PI; a += 0.12f)
+        d.drawLine(cx, cy, cx + (int)roundf(sinf(a) * r), cy - (int)roundf(cosf(a) * r), SSD1306_WHITE);
 }
 
-// While the pad is held, say what will happen. Lists and apps: a corner ring fills in 0.5 s,
-// then "LET GO: OPEN" appears with a bar that fills toward HOLD (back). Face: holding opens
-// the menu. Games: holding leaves the game.
+// While the pad is held: a ring fills for 0.5 s, then becomes a check = "let go to open/select".
+// In a game the ring fills toward the 2 s hold that exits.
 void drawHoldRing() {
     if (!g_touch.isTouching()) return;
     unsigned long held = g_touch.touchDuration();
-    bool onFace = g_currentApp == AppID::FACE && !g_menu.isActive();
     bool playing = g_currentApp == AppID::GAMES && appGames.inGame() && !g_menu.isActive();
-    if (held < (playing ? 700UL : 150UL)) return;
+    bool onFace = g_currentApp == AppID::FACE && !g_menu.isActive();
+    if (playing) { if (held >= 700) ring((float)held / TOUCH_HOLD_MS); return; }
+    if (held < 150 || (onFace && held >= TOUCH_HOLD_MS)) return;   // past 2 s on the face it's just petting
+    if (held < TOUCH_LONG_PRESS_MS) { ring((float)(held - 150) / (TOUCH_LONG_PRESS_MS - 150)); return; }
     Adafruit_SSD1306& d = g_display.display();
-
-    if (onFace || playing) {   // one action only: hold to the end
-        const int cx = 119, cy = 8, r = 6;
-        float p = min(1.0f, (float)held / TOUCH_HOLD_MS);
-        d.fillCircle(cx, cy, r + 2, SSD1306_BLACK);
-        d.drawCircle(cx, cy, r, SSD1306_WHITE);
-        for (float a = 0; a < p * 2 * PI; a += 0.12f)
-            d.drawLine(cx, cy, cx + (int)roundf(sinf(a) * r), cy - (int)roundf(cosf(a) * r), SSD1306_WHITE);
-        if (held >= 600) {
-            d.fillRect(0, 54, SCREEN_W, 10, SSD1306_BLACK);
-            g_display.drawCenteredText(onFace ? "keep holding: menu" : "keep holding: exit", 55, 1);
-        }
-        return;
-    }
-
-    if (held < TOUCH_LONG_PRESS_MS) {   // ring fills: "a press is coming"
-        const int cx = 119, cy = 8, r = 6;
-        float p = (float)(held - 150) / (TOUCH_LONG_PRESS_MS - 150);
-        d.fillCircle(cx, cy, r + 2, SSD1306_BLACK);
-        d.drawCircle(cx, cy, r, SSD1306_WHITE);
-        for (float a = 0; a < p * 2 * PI; a += 0.12f)
-            d.drawLine(cx, cy, cx + (int)roundf(sinf(a) * r), cy - (int)roundf(cosf(a) * r), SSD1306_WHITE);
-        return;
-    }
-    // Ready: big inverted "LET GO: <action>", and a bar that fills toward "back"
-    char buf[24];
-    snprintf(buf, sizeof(buf), "LET GO: %s", pressAction());
-    d.fillRect(0, 41, SCREEN_W, 23, SSD1306_BLACK);
-    d.fillRoundRect(0, 41, SCREEN_W, 12, 3, SSD1306_WHITE);
-    d.setTextColor(SSD1306_BLACK);
-    g_display.drawCenteredText(buf, 43, 1);
-    d.setTextColor(SSD1306_WHITE);
-    g_display.drawCenteredText("keep holding: back", 54, 1);
-    float back = min(1.0f, (float)(held - TOUCH_LONG_PRESS_MS) / (TOUCH_HOLD_MS - TOUCH_LONG_PRESS_MS));
-    d.drawFastHLine(0, 63, (int)(back * SCREEN_W), SSD1306_WHITE);
+    d.fillCircle(119, 8, 8, SSD1306_BLACK);
+    d.fillCircle(119, 8, 6, SSD1306_WHITE);
+    d.drawLine(116, 8, 118, 10, SSD1306_BLACK);
+    d.drawLine(118, 10, 122, 6, SSD1306_BLACK);
 }
 
 void switchApp(AppID newApp) {
@@ -236,14 +204,13 @@ void loop() {
         lastAutoCycle = millis();   // any touch resets auto-cycle
 
         if (g_menu.isActive()) {
-            if (ev == TouchEvent::HOLD) { g_menu.hide(); switchApp(AppID::FACE); }
-            else g_menu.handleTouch(ev);
+            g_menu.handleTouch(ev == TouchEvent::HOLD ? TouchEvent::LONG_PRESS : ev);   // any long touch selects
         }
         else if (g_currentApp == AppID::FACE) {
-            // Any touch is petting; only a full hold opens the menu (there's nothing to go back to)
+            // Tap pets; hold + let go opens the menu like everywhere else; resting 2 s+ is a long pet
             if (ev == TouchEvent::TAP) g_face.onTouch();
-            else if (ev == TouchEvent::LONG_PRESS) g_face.onLongTouch();
-            else if (ev == TouchEvent::HOLD) { g_face.setPetHold(0); g_display.captureScreen(); g_menu.show(); }
+            else if (ev == TouchEvent::LONG_PRESS) { g_face.setPetHold(0); g_display.captureScreen(); g_menu.show(); }
+            else if (ev == TouchEvent::HOLD) g_face.onLongTouch();
         }
         else if (g_currentApp == AppID::GAMES && appGames.inGame()) {
             appGames.handleTouch(ev);   // PRESS = play, HOLD = back to the games list

@@ -94,16 +94,16 @@ One touch pad, three gestures. They mean the same thing on every screen:
 | Gesture | What it does |
 |---|---|
 | **Tap** | Next item / the screen's main action (instant, no double-tap wait) |
-| **Hold ~0.5 s, then let go** | Select / open |
-| **Keep holding 1.5 s** | Back one level: app → menu → face |
+| **Hold until the check, then let go** | Open / select / start (the check appears after 0.5 s; you have until 2 s to let go) |
+| **Keep holding 2 s** | Back one level: app → menu. In a game: exit the game |
 
-While you hold, the screen tells you what will happen: a small ring fills for half a second, then "LET GO: OPEN" (or CHANGE, START, REFRESH) appears with a bar filling toward "back".
+While you hold, a small ring in the top-right corner fills for half a second and turns into a check mark: letting go now opens or selects.
 
-- **Face:** any touch pets it (tap fast for hearts; rest your finger and its eyes melt happily). Keep holding 1.5 s to open the menu.
-- **Menu:** tap = next app, hold-and-release = open it, keep holding = back to the face. It returns to the face by itself after 10 s.
-- **Clock / Weather / Info / Server:** tap = next mode or view (stopwatch start/stop, forecast, info category, refresh), hold-and-release = that screen's action (reset, start timer, refresh).
-- **Games:** in a game, the touch counts the moment your finger lands; keep holding to leave the game.
-- **Settings:** tap = next row, hold-and-release = change it. Settings > Preview Face shows every expression.
+- **Face:** tap pets it (tap fast for hearts). Hold to the check and let go to open the menu. Rest your finger 2 s or more and its eyes melt happily (a long pet, no menu).
+- **Menu:** tap = next app, hold and let go = open it (any length of hold opens it). It returns to the face by itself after 10 s.
+- **Clock / Weather / Info / Server:** tap = next mode or view, hold and let go = that screen's action (start/stop, refresh), keep holding 2 s = back to the menu.
+- **Games:** on the list, tap = next game, hold and let go = play. In a game, the touch counts the moment your finger lands; keep holding 2 s to leave.
+- **Settings:** tap = next row, hold and let go = change it. Wi-Fi reset and factory reset ask twice.
 
 ---
 
