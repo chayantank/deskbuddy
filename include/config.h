@@ -33,7 +33,6 @@
 #define NTP_SYNC_INTERVAL_MS    3600000UL   // 1 hour
 
 // --- APIs (all free, no key required) ---
-#define API_WEATHER         "https://api.open-meteo.com/v1/forecast"
 
 // --- API Refresh Intervals (ms) ---
 #define WEATHER_REFRESH_MS      900000UL    // 15 min
@@ -54,17 +53,14 @@
 #endif
 
 // --- Pi Server Monitor (Local Network Companion) ---
-#ifndef SERVER_MONITOR_URL
-#define SERVER_MONITOR_URL      "http://192.168.x.x:34001/api/v1.0/get-history?n=1"
-#endif
 
 #ifndef SERVER_DISPLAY_NAME
 #define SERVER_DISPLAY_NAME     "PI SERVER"
 #endif
 
 // India info feed served by server/feed.py on the Pi (set the real URL in local_config.h)
-#ifndef FEED_URL
-#define FEED_URL                "http://x.x.x.x:8450/feed"
+#ifndef FEED_BASE
+#define FEED_BASE               "http://x.x.x.x:8450"
 #endif
 
 // --- Menu ---

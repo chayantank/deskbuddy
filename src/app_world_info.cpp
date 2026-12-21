@@ -68,7 +68,7 @@ void AppWorldInfo::_fetch() {
     HTTPClient http;
     http.setTimeout(3000);   // LAN: normally answers in well under 100 ms
     _lastFetchFailed = true;
-    if (http.begin(FEED_URL)) {
+    if (http.begin(FEED_BASE "/feed")) {
         if (http.GET() == HTTP_CODE_OK) {
             JsonDocument doc;
             if (!deserializeJson(doc, http.getStream())) {

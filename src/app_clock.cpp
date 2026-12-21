@@ -35,8 +35,26 @@ void AppClock::tick() {
             _tmrRunning = false;
             _tmrRemaining = 0;
             _tmrDone = true;
+            _mode = ClockMode::MODE_TIMER;      // the alarm opens the clock on the mode that rang
         } else {
             _tmrRemaining = _tmrDuration - (now - _tmrStart);
+        }
+    }
+    if (_pomoRunning) {
+        if ((long)(now - _pomoEnd) >= 0) {   // phase over: load the next one, paused, and ring
+            if (_pomoPhase == Pomo::FOCUS) {
+                _pomoToday++;
+                _pomoPhase = _pomoRound < 4 ? Pomo::SHORT_BREAK : Pomo::LONG_BREAK;
+            } else {
+                _pomoRound = _pomoPhase == Pomo::LONG_BREAK ? 1 : _pomoRound + 1;
+                _pomoPhase = Pomo::FOCUS;
+            }
+            _pomoRunning = false;
+            _pomoLeft = _pomoLength(_pomoPhase);
+            _tmrDone = true;
+            _mode = ClockMode::MODE_POMODORO;
+        } else {
+            _pomoLeft = _pomoEnd - now;
         }
     }
 }
@@ -50,7 +68,7 @@ bool AppClock::takeTimerDone() {
 }
 
 bool AppClock::hasSelect() const {
-    return _mode == ClockMode::MODE_STOPWATCH || _mode == ClockMode::MODE_TIMER;
+    return _mode == ClockMode::MODE_STOPWATCH || _mode == ClockMode::MODE_TIMER || _mode == ClockMode::MODE_POMODORO;
 }
 
 void AppClock::_nextMode() {
@@ -80,6 +98,9 @@ void AppClock::handleTouch(TouchEvent event) {
             if (_tmrRunning) _tmrRunning = false;                   // pause
             else if (_tmrRemaining == 0 || !tmrIdle) _tmrRemaining = preset;   // done or paused: reset
             else { _tmrRunning = true; _tmrDuration = preset; _tmrStart = millis(); }   // start
+        } else if (_mode == ClockMode::MODE_POMODORO) {
+            if (_pomoRunning) _pomoRunning = false;                 // pause (keeps time left)
+            else { _pomoEnd = millis() + _pomoLeft; _pomoRunning = true; }   // start / resume
         }
     }
 }
@@ -93,10 +114,11 @@ void AppClock::render() {
         case ClockMode::MODE_BINARY:     _renderBinary(); break;
         case ClockMode::MODE_STOPWATCH:  _renderStopwatch(); break;
         case ClockMode::MODE_TIMER:      _renderTimer(); break;
+        case ClockMode::MODE_POMODORO:   _renderPomodoro(); break;
         default: break;
     }
     if (millis() - _modeShownAt < 1000) {   // name the new mode for a moment
-        static const char* NAMES[] = {"DIGITAL", "ANALOG", "BINARY", "STOPWATCH", "TIMER"};
+        static const char* NAMES[] = {"DIGITAL", "ANALOG", "BINARY", "STOPWATCH", "TIMER", "POMODORO"};
         Adafruit_SSD1306& d = _dm->display();
         d.setFont();
         d.fillRoundRect(28, 26, 72, 13, 3, SSD1306_BLACK);
@@ -131,11 +153,7 @@ void AppClock::_renderDigital() {
     
     // Jumbo Size 3 time string (90px wide, 24px tall)
     char timeStr[10];
-    if (s % 2 == 0) {
-        snprintf(timeStr, sizeof(timeStr), "%02d:%02d", h, m);
-    } else {
-        snprintf(timeStr, sizeof(timeStr), "%02d %02d", h, m);
-    }
+    snprintf(timeStr, sizeof(timeStr), is24 ? "%02d%c%02d" : "%2d%c%02d", h, s % 2 ? ' ' : ':', m);
     
     // Draw Jumbo bold digits
     d.setTextSize(3);
@@ -318,4 +336,34 @@ void AppClock::_renderTimer() {
             _dm->drawCenteredText("\xFB start  tap time", 52, 1);
         }
     }
+}
+
+void AppClock::_renderPomodoro() {
+    Adafruit_SSD1306& d = _dm->display();
+    d.setFont();
+    d.setTextSize(1);
+    char buf[24];
+    if (_pomoPhase == Pomo::FOCUS) snprintf(buf, sizeof(buf), "FOCUS %d/4", _pomoRound);
+    else snprintf(buf, sizeof(buf), _pomoPhase == Pomo::LONG_BREAK ? "LONG BREAK" : "BREAK");
+    d.setCursor(0, 1);
+    d.print(buf);
+    for (int i = 0; i < 4; i++) {   // this set's sessions: filled = done
+        int x = 88 + i * 9;
+        bool done = i < _pomoRound - 1 || (i == _pomoRound - 1 && _pomoPhase != Pomo::FOCUS);
+        if (done) d.fillCircle(x, 4, 3, SSD1306_WHITE); else d.drawCircle(x, 4, 3, SSD1306_WHITE);
+    }
+    d.drawFastHLine(0, 10, SCREEN_W, SSD1306_WHITE);
+
+    unsigned long left = _pomoLeft + 999;   // show 25:00 until a full second has passed
+    snprintf(buf, sizeof(buf), "%02lu:%02lu", left / 60000, (left / 1000) % 60);
+    d.setTextSize(3);
+    d.setCursor((SCREEN_W - 90) / 2, 16);
+    d.print(buf);
+    d.setTextSize(1);
+
+    float pct = 1.0f - (float)_pomoLeft / _pomoLength(_pomoPhase);
+    _dm->drawProgressBar(4, 43, SCREEN_W - 8, 4, (uint8_t)(pct * 100));
+    bool fresh = _pomoLeft == _pomoLength(_pomoPhase);
+    snprintf(buf, sizeof(buf), "%s  today %d", _pomoRunning ? "\xFB pause" : fresh ? "\xFB start" : "\xFB resume", _pomoToday);
+    _dm->drawCenteredText(buf, 54, 1);
 }

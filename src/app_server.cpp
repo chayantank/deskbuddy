@@ -23,128 +23,95 @@ void AppServer::update() {
 }
 
 void AppServer::handleTouch(TouchEvent event) {
-    if (event == TouchEvent::TAP) {
-        _fetchServerStats(); // Force refresh
-    }
+    if (event == TouchEvent::TAP) _page = (_page + 1) % 2;   // data refreshes itself every 3 s
 }
 
 void AppServer::_fetchServerStats() {
-    if (WiFi.status() != WL_CONNECTED) return;
-    
-    _isFetching = true;
     _lastFetchTime = millis();
-    
+    if (WiFi.status() != WL_CONNECTED) return;
+    _isFetching = true;
+    _lastFailed = true;
     HTTPClient http;
-    http.setTimeout(2500); // Quick timeout for local network
-    
-    // Local Pi Server endpoint from config
-    if (http.begin(SERVER_MONITOR_URL)) {
-        int code = http.GET();
-        if (code == HTTP_CODE_OK) {
-            String payload = http.getString();
-            JsonDocument doc;
-            DeserializationError err = deserializeJson(doc, payload);
-            
-            if (!err) {
-                JsonObject obj;
-                if (doc["data"].is<JsonArray>() && doc["data"].size() > 0) {
-                    obj = doc["data"][0];
-                } else if (doc["data"].is<JsonObject>()) {
-                    obj = doc["data"];
-                }
-                
-                if (!obj.isNull()) {
-                    _cpuTemp = obj["cpu_temperature"] | 0.0f;
-                    _gpuTemp = obj["gpu_temperature"] | 0.0f;
-                    _cpuUsage = obj["cpu_percent"] | 0.0f;
-                    _ramUsage = obj["memory_percent"] | 0.0f;
-                    _fanSpeed = obj["pwm_fan_speed"] | 0;
-                    _downloadBps = obj["network_download_speed"] | 0L;
-                    _uploadBps = obj["network_upload_speed"] | 0L;
-                    _hasData = true;
-                }
+    http.setTimeout(1500);   // LAN, ~200 bytes
+    if (http.begin(FEED_BASE "/server") && http.GET() == HTTP_CODE_OK) {
+        JsonDocument doc;
+        if (!deserializeJson(doc, http.getStream())) {
+            _cpuTemp = doc["temp"] | 0.0f;
+            _cpuUsage = doc["cpu"] | 0;
+            _ramUsage = doc["ram"] | 0;
+            _fanSpeed = doc["fan"] | 0;
+            _downloadBps = doc["dn"] | 0L;
+            _uploadBps = doc["up"] | 0L;
+            _uptimeH = doc["uptime_h"] | 0;
+            JsonArray disks = doc["disks"];
+            _diskCount = 0;
+            for (JsonObject x : disks) {
+                if (_diskCount == MAX_DISKS) break;
+                strlcpy(_diskName[_diskCount], x["name"] | "", sizeof(_diskName[0]));
+                _diskPct[_diskCount++] = x["pct"] | 0;
             }
+            _hasData = true;
+            _lastFailed = false;
         }
-        http.end();
     }
+    http.end();
     _isFetching = false;
+}
+
+void AppServer::_bar(int x, int y, int w, int pct) {
+    Adafruit_SSD1306& d = _dm->display();
+    d.drawRect(x, y, w, 7, SSD1306_WHITE);
+    int fill = constrain(pct, 0, 100) * (w - 2) / 100;
+    if (fill > 0) d.fillRect(x + 1, y + 1, fill, 5, SSD1306_WHITE);
+}
+
+static void speed(char* out, size_t n, const char* label, long bps) {
+    if (bps >= 1048576) snprintf(out, n, "%s%.1fM", label, bps / 1048576.0f);
+    else snprintf(out, n, "%s%ldK", label, bps / 1024);
 }
 
 void AppServer::render() {
     if (!_dm) return;
     Adafruit_SSD1306& d = _dm->display();
-    
     d.setTextSize(1);
-    
-    // Header
-    _dm->drawCenteredText(SERVER_DISPLAY_NAME, 2, 1);
-    d.drawLine(0, 12, SCREEN_W, 12, SSD1306_WHITE);
-    
-    if (!_hasData && _isFetching) {
-        _dm->drawCenteredText("Connecting...", 32, 1);
-        return;
+    d.setCursor(0, 1);
+    d.print(SERVER_DISPLAY_NAME);
+    if (_hasData) {   // pulsing live dot; hollow when the last refresh failed
+        if (_lastFailed) d.drawCircle(SCREEN_W - 4, 4, 2, SSD1306_WHITE);
+        else if ((millis() / 500) % 2 == 0) d.fillCircle(SCREEN_W - 4, 4, 2, SSD1306_WHITE);
     }
-    
+    d.drawFastHLine(0, 10, SCREEN_W, SSD1306_WHITE);
+
     if (!_hasData) {
-        if (WiFi.status() != WL_CONNECTED) {
-            _dm->drawCenteredText("WiFi Disconnected", 30, 1);
-        } else {
-            _dm->drawCenteredText("Server Unreachable", 26, 1);
-            _dm->drawCenteredText("Check Config IP", 38, 1);
-            _dm->drawCenteredText("Tap to Retry", 52, 1);
-        }
+        _dm->drawCenteredText(WiFi.status() != WL_CONNECTED ? "WiFi disconnected" : "Pi unreachable", 28, 1);
         return;
     }
-    
-    // Line 1: CPU Temp & CPU Usage %
-    char bufCPU[32];
-    snprintf(bufCPU, sizeof(bufCPU), "CPU: %.1fC  %.0f%%", _cpuTemp, _cpuUsage);
-    d.setCursor(4, 16);
-    d.print(bufCPU);
-    
-    // CPU Usage mini bar graph
-    d.drawRect(92, 16, 32, 7, SSD1306_WHITE);
-    int barW = (int)((_cpuUsage / 100.0f) * 30.0f);
-    if (barW > 30) barW = 30;
-    if (barW > 0) d.fillRect(93, 17, barW, 5, SSD1306_WHITE);
-    
-    // Line 2: RAM Usage & Fan Speed
-    char bufRAM[32];
-    snprintf(bufRAM, sizeof(bufRAM), "RAM: %.0f%%   Fan: %d", _ramUsage, _fanSpeed);
-    d.setCursor(4, 28);
-    d.print(bufRAM);
-    
-    // Line 3: Network Download & Upload speeds
-    char bufDN[32], bufUP[32];
-    long dnKB = _downloadBps / 1024;
-    long upKB = _uploadBps / 1024;
-    
-    if (dnKB > 1024) {
-        snprintf(bufDN, sizeof(bufDN), "DN: %.1fMB/s", dnKB / 1024.0f);
+    char buf[24];
+    if (_page == 0) {
+        snprintf(buf, sizeof(buf), "CPU %3d%%", _cpuUsage);
+        d.setCursor(0, 14); d.print(buf); _bar(54, 14, 74, _cpuUsage);
+        snprintf(buf, sizeof(buf), "RAM %3d%%", _ramUsage);
+        d.setCursor(0, 24); d.print(buf); _bar(54, 24, 74, _ramUsage);
+        snprintf(buf, sizeof(buf), "%.1fC  fan %drpm", _cpuTemp, _fanSpeed);
+        d.setCursor(0, 35); d.print(buf);
+        char dn[12], up[12];
+        speed(dn, sizeof(dn), "\x19", _downloadBps);
+        speed(up, sizeof(up), "\x18", _uploadBps);
+        snprintf(buf, sizeof(buf), "net %s/s %s/s", dn, up);
+        d.setCursor(0, 45); d.print(buf);
+        snprintf(buf, sizeof(buf), "uptime %dd %dh", _uptimeH / 24, _uptimeH % 24);
+        d.setCursor(0, 55); d.print(buf);
     } else {
-        snprintf(bufDN, sizeof(bufDN), "DN: %ldKB/s", dnKB);
-    }
-    
-    if (upKB > 1024) {
-        snprintf(bufUP, sizeof(bufUP), "UP: %.1fMB/s", upKB / 1024.0f);
-    } else {
-        snprintf(bufUP, sizeof(bufUP), "UP: %ldKB/s", upKB);
-    }
-    
-    d.setCursor(4, 40);
-    d.print(bufDN);
-    d.setCursor(68, 40);
-    d.print(bufUP);
-    
-    // Footer: Live status dot & refresh hint
-    d.drawFastHLine(0, 52, SCREEN_W, SSD1306_WHITE);
-    if (_isFetching) {
-        _dm->drawCenteredText("Updating...", 55, 1);
-    } else {
-        // Pulse live indicator dot
-        if ((millis() / 500) % 2 == 0) {
-            d.fillCircle(6, 58, 2, SSD1306_WHITE);
+        for (int i = 0; i < _diskCount; i++) {
+            int y = 14 + i * 12;
+            d.setCursor(0, y); d.print(_diskName[i]);
+            _bar(36, y, 64, _diskPct[i]);
+            snprintf(buf, sizeof(buf), "%d%%", _diskPct[i]);
+            d.setCursor(SCREEN_W - _dm->iconTextWidth(buf), y);
+            d.print(buf);
         }
-        _dm->drawCenteredText("SERVER MONITOR", 55, 1);
+        if (_diskCount == 0) _dm->drawCenteredText("No disks reported", 30, 1);
     }
+    for (int i = 0; i < 2; i++)   // page marks, bottom right
+        d.fillRect(SCREEN_W - 9 + i * 5, 62, i == _page ? 3 : 1, 2, SSD1306_WHITE);
 }

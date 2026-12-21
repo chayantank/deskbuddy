@@ -30,3 +30,15 @@ if [ -f out/feed.json ]; then
   magick montage out/info/*.pbm -tile 3x -geometry 384x192+4+4 -filter point -background '#444' out/info.png && magick out/info.png -negate out/info.png
   echo "out/info.png"
 fi
+# Weather / Server / Clock screens, from saved Pi responses:
+#   curl "http://<pi>:8450/weather?lat=28.61&lon=77.21" > out/weather.json; curl http://<pi>:8450/server > out/server.json
+if [ -f out/weather.json ] && [ -f out/server.json ]; then
+  c++ -std=c++17 -O1 -w -DARDUINO=100 -DARDUINOJSON_ENABLE_ARDUINO_STRING=0 -DARDUINOJSON_ENABLE_ARDUINO_STREAM=0 \
+      -DARDUINOJSON_ENABLE_ARDUINO_PRINT=0 -DARDUINOJSON_ENABLE_PROGMEM=0 -DARDUINOJSON_ENABLE_STD_STREAM=1 \
+      -Ishim -I$P/include -I"$L/Adafruit GFX Library" -I$L/ArduinoJson/src -o out/screens_preview screens_preview.cpp \
+      $P/src/app_weather.cpp $P/src/app_server.cpp $P/src/app_clock.cpp $P/src/face_renderer.cpp $P/src/display_manager.cpp \
+      "$L/Adafruit GFX Library/Adafruit_GFX.cpp"
+  mkdir -p out/screens && rm -f out/screens/*.pbm && out/screens_preview out/weather.json out/server.json out/screens
+  magick montage out/screens/*.pbm -tile 3x -geometry 384x192+4+4 -filter point -background '#444' out/screens.png && magick out/screens.png -negate out/screens.png
+  echo "out/screens.png"
+fi

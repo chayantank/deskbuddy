@@ -85,7 +85,9 @@ The Info app shows real Indian data gathered by `server/feed.py` (Python 3, stan
 - **News:** The Hindu (India), Times of India (top, sports), Economic Times (markets), Gadgets360 (tech)
 - **Quote:** a well-attributed Indian quote, changing every hour
 
-Run it with `python3 server/feed.py --port 8450` (or as a systemd service), then set `#define FEED_URL "http://<pi-ip>:8450/feed"` in `include/local_config.h`. Markets refresh every minute during trading hours, gold every 30 min, news every 10 min.
+It also serves `GET /weather?lat=..&lon=..` (Open-Meteo forecast plus India's CPCB AQI from 24-hour PM2.5/PM10) and `GET /server` (a ~200-byte summary of a Pironman/Pi monitor API on `localhost:34001`), so the device makes small plain-HTTP requests on the LAN instead of slow TLS calls.
+
+Run it with `python3 server/feed.py --port 8450` (or as a systemd service), then set `#define FEED_BASE "http://<pi-ip>:8450"` in `include/local_config.h`. Markets refresh every minute during trading hours, gold every 30 min, news every 10 min.
 
 ## Usage & Touch Gestures
 
@@ -102,8 +104,9 @@ A ring fills before the first icon appears. Screens with nothing to select (cloc
 
 - **Face:** tap pets it (tap fast for hearts). Let go at ✓ to open the menu. Keep resting your finger and the icon becomes a heart: a long pet, its eyes melt happily.
 - **Menu:** tap = next app, ✓ = open it, ← = back to the face. Left alone for 10 s it returns to the screen you opened it from.
-- **Clock:** tap = next mode (the name flashes). Stopwatch: ✓ = start / stop / reset. Timer: tap picks 1, 5, 10, 25 or 60 min, ✓ = start / pause / reset. Stopwatch and timer keep running on other screens; when the timer ends the clock opens and the screen flashes until you touch it.
-- **Weather / Info:** tap = next view, ✓ = refresh. **Server:** tap = refresh.
+- **Clock:** tap = next mode (the name flashes): Digital, Analog, Binary, Stopwatch, Timer, Pomodoro. Stopwatch: ✓ = start / stop / reset. Timer: tap picks 1, 5, 10, 25 or 60 min, ✓ = start / pause / reset. Pomodoro: 4 rounds of 25 min focus + 5 min break (15 min after the 4th), ✓ = start / pause; it counts today's sessions. All of them keep running on other screens; when one ends the clock opens and the screen flashes until you touch it.
+- **Weather:** temperature, feels-like, humidity, wind, India AQI (CPCB scale, highlighted when Poor or worse); tap = 3-day forecast with rain chance, ✓ = refresh.
+- **Info:** tap = next page, ✓ = refresh. **Server:** live CPU / RAM / temperature / fan / network / uptime; tap = storage page (disk usage bars).
 - **Games:** on the list, tap = next game, ✓ = play. While playing, a touch counts the moment your finger lands; hold to ← to leave.
 - **Settings:** tap = next row, ✓ = change it. Reset WiFi and Factory Rst ask "Sure?" first.
 

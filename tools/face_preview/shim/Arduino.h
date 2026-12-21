@@ -32,7 +32,13 @@ struct String : std::string {
     String(int v) : std::string(std::to_string(v)) {}
     String(long v) : std::string(std::to_string(v)) {}
     String substring(size_t a, size_t b = npos) const { return String(substr(a, b == npos ? npos : b - a)); }
+    String(float v, int dec) { char b[32]; snprintf(b, sizeof b, "%.*f", dec, v); assign(b); }
+    void toUpperCase() { for (auto& c : *this) c = toupper(c); }
+    const char* c_str() const { return std::string::c_str(); }
 };
+inline String operator+(const String& a, const char* b) { return String(static_cast<const std::string&>(a) + b); }
+inline String operator+(const char* a, const String& b) { return String(a + static_cast<const std::string&>(b)); }
+inline String operator+(const String& a, const String& b) { return String(static_cast<const std::string&>(a) + static_cast<const std::string&>(b)); }
 #include "Print.h"
 inline uint32_t esp_random() { return (uint32_t)rand(); }
 inline float radians(float d) { return d * DEG_TO_RAD; }

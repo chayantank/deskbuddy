@@ -2,6 +2,7 @@
 // DeskBuddy — Weather App Implementation
 // ============================================================================
 #include "app_weather.h"
+#include "config.h"
 #include <WiFi.h>
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
@@ -47,11 +48,6 @@ void AppWeather::handleTouch(TouchEvent event) {
 void AppWeather::render() {
     if (!_dm) return;
     
-    if (_isFetching) {
-        _dm->drawCenteredText("Fetching...", 30, 1);
-        return;
-    }
-    
     if (!_data.isValid) {
         _dm->drawCenteredText("No Data", 24, 1);
         if (WiFi.status() != WL_CONNECTED) {
@@ -78,123 +74,116 @@ void AppWeather::render() {
     if (_viewMode == 1) d.fillCircle(startX + 8, 60, 2, SSD1306_WHITE);
 }
 
-#include <WiFiClientSecure.h>
 
 void AppWeather::_renderCurrent() {
     Adafruit_SSD1306& d = _dm->display();
-    
     d.setTextSize(1);
-    String header = "WEATHER";
-    if (_storage) {
-        String city = _storage->getCityName();
-        if (city.length() > 0) {
-            header = city;
-            header.toUpperCase();
-        }
-    }
-    _dm->drawCenteredText(header.c_str(), 2, 1);
-    
-    // Icon
-    const uint8_t* icon = _getIconForCode(_data.weatherCode);
-    d.drawBitmap(24, 20, icon, 16, 16, SSD1306_WHITE);
-    
-    // Temp
+    String header = _storage ? _storage->getCityName() : String("");
+    if (header.length() == 0) header = "WEATHER";
+    header.toUpperCase();
+    d.setCursor(0, 1);
+    d.print(header.substring(0, 21));
+    d.drawFastHLine(0, 10, SCREEN_W, SSD1306_WHITE);
+
+    d.drawBitmap(2, 15, _getIconForCode(_data.weatherCode), 16, 16, SSD1306_WHITE);
     d.setTextSize(2);
-    d.setCursor(50, 20);
-    d.print((int)round(_data.currentTemp));
-    d.print((char)247); // Degree symbol
-    
-    // Wind
+    d.setCursor(24, 15);
+    d.print(_data.temp);
+    d.print((char)248);   // degree sign (code page 437)
     d.setTextSize(1);
-    char buf[20];
-    snprintf(buf, sizeof(buf), "Wind: %.1f km/h", _data.currentWind);
-    _dm->drawCenteredText(buf, 44, 1);
+
+    char buf[24];
+    snprintf(buf, sizeof(buf), "feels %d%c", _data.feels, (char)248);
+    d.setCursor(SCREEN_W - _dm->iconTextWidth(buf), 14);
+    d.print(buf);
+    snprintf(buf, sizeof(buf), "hum %d%%", _data.hum);
+    d.setCursor(SCREEN_W - _dm->iconTextWidth(buf), 24);
+    d.print(buf);
+
+    d.setCursor(0, 35);
+    d.print(_conditionName(_data.weatherCode));
+    snprintf(buf, sizeof(buf), "%dkm/h", _data.wind);
+    d.setCursor(SCREEN_W - _dm->iconTextWidth(buf), 35);
+    d.print(buf);
+
+    if (_data.aqi >= 0) {   // India AQI; inverted when Poor or worse so it stands out
+        snprintf(buf, sizeof(buf), "AQI %d %s", _data.aqi, _data.aqiCat);
+        bool bad = _data.aqi > 200;
+        if (bad) d.fillRoundRect(0, 45, SCREEN_W, 11, 2, SSD1306_WHITE);
+        _dm->printIconText((SCREEN_W - _dm->iconTextWidth(buf)) / 2, 47, buf, bad ? SSD1306_BLACK : SSD1306_WHITE);
+    }
 }
 
 void AppWeather::_renderForecast() {
     Adafruit_SSD1306& d = _dm->display();
-    
     d.setTextSize(1);
-    _dm->drawCenteredText("3-DAY FORECAST", 2, 1);
-    
+    d.setCursor(0, 1);
+    d.print("3-DAY FORECAST");
+    d.drawFastHLine(0, 10, SCREEN_W, SSD1306_WHITE);
+
     for (int i = 0; i < 3; i++) {
-        int x = 12 + i * 40;
-        
-        // Day label
-        d.setCursor(x, 16);
-        if (i == 0) d.print("Tdy");
-        else if (i == 1) d.print("Tmw");
-        else d.print("Nxt");
-        
-        // Icon
-        const uint8_t* icon = _getIconForCode(_data.dailyCode[i]);
-        d.drawBitmap(x + 2, 28, icon, 16, 16, SSD1306_WHITE);
-        
-        // Temp range
-        char buf[8];
-        snprintf(buf, sizeof(buf), "%d-%d", (int)round(_data.minTemp[i]), (int)round(_data.maxTemp[i]));
-        d.setCursor(x - 2, 48);
+        int cx = 21 + i * 43;   // column centre
+        char buf[12];
+        d.setCursor(cx - _dm->iconTextWidth(_data.day[i]) / 2, 13);
+        d.print(_data.day[i]);
+        d.drawBitmap(cx - 8, 22, _getIconForCode(_data.dailyCode[i]), 16, 16, SSD1306_WHITE);
+        snprintf(buf, sizeof(buf), "%d/%d", _data.minTemp[i], _data.maxTemp[i]);
+        d.setCursor(cx - _dm->iconTextWidth(buf) / 2, 40);
         d.print(buf);
+        if (_data.rain[i] >= 20) {
+            snprintf(buf, sizeof(buf), "%d%%", _data.rain[i]);
+            d.setCursor(cx - _dm->iconTextWidth(buf) / 2, 49);
+            d.print(buf);
+        }
     }
 }
 
+// Through the Pi feed: plain HTTP on the LAN (fast) instead of TLS to Open-Meteo from the chip
 void AppWeather::_fetchWeather() {
     if (WiFi.status() != WL_CONNECTED || !_storage) return;
-    
     _isFetching = true;
-    
-    WiFiClientSecure client;
-    client.setInsecure();
-    
+    _data.lastFetch = millis();   // also rate-limits retries when the Pi is down
     HTTPClient http;
-    http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
-    http.setTimeout(7000);
-    
-    float lat = _storage->getLatitude();
-    float lon = _storage->getLongitude();
-    
-    String url = String(API_WEATHER) + 
-                 "?latitude=" + String(lat, 4) + 
-                 "&longitude=" + String(lon, 4) + 
-                 "&current=temperature_2m,weather_code,wind_speed_10m" + 
-                 "&daily=temperature_2m_max,temperature_2m_min,weather_code" + 
-                 "&timezone=auto";
-                 
-    if (http.begin(client, url)) {
-        int httpCode = http.GET();
-        if (httpCode == HTTP_CODE_OK) {
-            String payload = http.getString();
-            JsonDocument doc;
-            DeserializationError error = deserializeJson(doc, payload);
-            
-            if (!error) {
-                _data.currentTemp = doc["current"]["temperature_2m"];
-                _data.weatherCode = doc["current"]["weather_code"];
-                _data.currentWind = doc["current"]["wind_speed_10m"];
-                
-                JsonArray minT = doc["daily"]["temperature_2m_min"];
-                JsonArray maxT = doc["daily"]["temperature_2m_max"];
-                JsonArray codes = doc["daily"]["weather_code"];
-                
-                for (int i = 0; i < 3 && i < minT.size(); i++) {
-                    _data.minTemp[i] = minT[i];
-                    _data.maxTemp[i] = maxT[i];
-                    _data.dailyCode[i] = codes[i];
-                }
-                
-                _data.isValid = true;
-                _data.lastFetch = millis();
-                
-                if (_face) {
-                    if (_data.weatherCode == 0 || _data.weatherCode == 1) { // Clear/Sunny
-                        _face->onGoodWeather(); 
-                    }
-                }
+    http.setTimeout(4000);        // the Pi may need a moment if its cache is cold
+    String url = String(FEED_BASE "/weather?lat=") + String(_storage->getLatitude(), 4) +
+                 "&lon=" + String(_storage->getLongitude(), 4);
+    if (http.begin(url) && http.GET() == HTTP_CODE_OK) {
+        JsonDocument doc;
+        if (!deserializeJson(doc, http.getStream())) {
+            _data.temp = doc["t"] | 0;
+            _data.feels = doc["feels"] | 0;
+            _data.hum = doc["hum"] | 0;
+            _data.wind = doc["wind"] | 0;
+            _data.weatherCode = doc["code"] | -1;
+            _data.aqi = doc["aqi"] | -1;
+            strlcpy(_data.aqiCat, doc["aqi_cat"] | "", sizeof(_data.aqiCat));
+            JsonArray days = doc["days"];
+            for (int i = 0; i < 3 && i < (int)days.size(); i++) {
+                strlcpy(_data.day[i], days[i]["day"] | "", sizeof(_data.day[i]));
+                _data.minTemp[i] = days[i]["lo"] | 0;
+                _data.maxTemp[i] = days[i]["hi"] | 0;
+                _data.rain[i] = days[i]["rain"] | 0;
+                _data.dailyCode[i] = days[i]["code"] | -1;
             }
+            _data.isValid = true;
+            if (_face && _data.weatherCode <= 1) _face->onGoodWeather();
         }
-        http.end();
     }
+    http.end();
     _isFetching = false;
+}
+
+const char* AppWeather::_conditionName(int code) {   // WMO weather codes
+    if (code == 0) return "Clear";
+    if (code <= 2) return "Partly cloudy";
+    if (code == 3) return "Cloudy";
+    if (code <= 48) return "Fog / haze";
+    if (code <= 57) return "Drizzle";
+    if (code <= 67) return "Rain";
+    if (code <= 77) return "Snow";
+    if (code <= 82) return "Showers";
+    if (code <= 86) return "Snow showers";
+    return "Thunderstorm";
 }
 
 const uint8_t* AppWeather::_getIconForCode(int code) {

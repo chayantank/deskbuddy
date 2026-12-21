@@ -8,16 +8,16 @@
 #include "face_renderer.h"
 #include "touch_input.h"
 
+// Filled from the Pi feed's /weather (Open-Meteo + India CPCB AQI), see server/feed.py
 struct WeatherData {
-    float currentTemp = 0;
-    float currentWind = 0;
+    int temp = 0, feels = 0, hum = 0, wind = 0;
     int weatherCode = -1;
-    
-    // Forecast (next 3 days including today)
-    float minTemp[3] = {0, 0, 0};
-    float maxTemp[3] = {0, 0, 0};
+    int aqi = -1;                 // -1 = unknown
+    char aqiCat[14] = "";
+    char day[3][6] = {"", "", ""};
+    int minTemp[3] = {0, 0, 0}, maxTemp[3] = {0, 0, 0}, rain[3] = {0, 0, 0};
     int dailyCode[3] = {-1, -1, -1};
-    
+
     bool isValid = false;
     unsigned long lastFetch = 0;
 };
@@ -46,6 +46,7 @@ private:
     
     void _fetchWeather();
     const uint8_t* _getIconForCode(int code);
+    static const char* _conditionName(int code);
     
     void _renderCurrent();
     void _renderForecast();

@@ -6,7 +6,8 @@
 extern std::string g_fakeBody;
 struct HTTPClient {
     std::istringstream in;
-    bool begin(const char*) { in.str(g_fakeBody); return true; }
+    bool begin(const char*) { in.str(g_fakeBody); in.clear(); return true; }
+    bool begin(const std::string&) { in.str(g_fakeBody); in.clear(); return true; }
     void setTimeout(int) {}
     int GET() { return 200; }
     std::istream& getStream() { return in; }

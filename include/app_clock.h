@@ -13,6 +13,7 @@ enum class ClockMode {
     MODE_BINARY,
     MODE_STOPWATCH,
     MODE_TIMER,
+    MODE_POMODORO,
     COUNT
 };
 
@@ -29,9 +30,9 @@ public:
 private:
     void _nextMode();
 public:
-    bool isBusy() const { return _swRunning || _tmrRunning; }   // stopwatch or timer running
+    bool isBusy() const { return _swRunning || _tmrRunning || _pomoRunning; }
     void tick();               // call every frame, on any screen
-    bool takeTimerDone();      // true once when the timer finishes
+    bool takeTimerDone();      // true once when the timer or a pomodoro phase finishes
     bool hasSelect() const;    // does the check (hold + let go) do anything in this mode
 private:
     DisplayManager* _dm = nullptr;
@@ -55,6 +56,17 @@ private:
     const int _tmrPresets[TMR_PRESETS] = {1, 5, 10, 25, 60}; // minutes; 25 = Pomodoro
     bool _tmrDone = false;
     unsigned long _modeShownAt = 0;   // flash the mode name briefly after a change
+
+    // Pomodoro: 4 x (25 min focus + 5 min break), the 4th break is 15 min
+    enum class Pomo { FOCUS, SHORT_BREAK, LONG_BREAK };
+    Pomo _pomoPhase = Pomo::FOCUS;
+    int _pomoRound = 1;                // 1..4
+    int _pomoToday = 0;                // focus sessions finished since power-on
+    bool _pomoRunning = false;
+    unsigned long _pomoEnd = 0;        // millis() when the running phase ends
+    unsigned long _pomoLeft = 25 * 60000UL;
+    static unsigned long _pomoLength(Pomo p) { return (p == Pomo::FOCUS ? 25 : p == Pomo::SHORT_BREAK ? 5 : 15) * 60000UL; }
+    void _renderPomodoro();
     
     // Render modes
     void _renderDigital();

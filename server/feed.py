@@ -8,7 +8,11 @@ Sources (checked working from the Pi, 2026-12-22):
           Times of India (sports), Gadgets360 (tech)
   quote   curated list of well-attributed Indian quotes, rotating hourly
 
-GET /feed returns everything; text is plain ASCII so the OLED font can draw it.
+  weather Open-Meteo forecast + air quality for the device's lat/lon; AQI on India's CPCB scale
+  server  the Pi's own monitor API (localhost:34001), cut down to what the screen shows
+
+GET /feed returns gold, markets, news, quote; GET /weather?lat=..&lon=.. and GET /server are
+small extras. Text is plain ASCII so the OLED font can draw it.
 Run: python3 feed.py [--port 8450]   |   python3 feed.py --once  (fetch once, print, exit)
 """
 import html
@@ -155,6 +159,74 @@ def refresh(name):
         print(f"{datetime.now():%H:%M:%S} {name} failed: {e}", file=sys.stderr, flush=True)
 
 
+# India's National AQI (CPCB): sub-index breakpoints for 24-h PM2.5 and PM10 (ug/m3)
+AQI_BANDS = [(0, 50, "Good"), (51, 100, "Satisfactory"), (101, 200, "Moderate"),
+             (201, 300, "Poor"), (301, 400, "Very Poor"), (401, 500, "Severe")]
+PM25_BP = [(0, 30), (31, 60), (61, 90), (91, 120), (121, 250), (251, 500)]
+PM10_BP = [(0, 50), (51, 100), (101, 250), (251, 350), (351, 430), (431, 1000)]
+
+
+def sub_index(c, bps):
+    for (clo, chi), (ilo, ihi, _) in zip(bps, AQI_BANDS):
+        if c <= chi:
+            return round(ilo + (ihi - ilo) * (max(c, clo) - clo) / (chi - clo))
+    return 500
+
+
+def india_aqi(pm25, pm10):
+    aqi = max(sub_index(pm25, PM25_BP), sub_index(pm10, PM10_BP))
+    return aqi, next(name for lo, hi, name in AQI_BANDS if aqi <= hi)
+
+
+_weather = {}   # (lat, lon) -> (fetched_at, data)
+
+
+def fetch_weather(lat, lon):
+    key = (round(lat, 2), round(lon, 2))
+    hit = _weather.get(key)
+    if hit and time.time() - hit[0] < 600:
+        return hit[1]
+    q = f"latitude={lat:.4f}&longitude={lon:.4f}&timezone=auto"
+    w = json.loads(get("https://api.open-meteo.com/v1/forecast?" + q +
+                       "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m"
+                       "&daily=temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max"
+                       "&forecast_days=3"))
+    c, d = w["current"], w["daily"]
+    data = {"t": round(c["temperature_2m"]), "feels": round(c["apparent_temperature"]),
+            "hum": c["relative_humidity_2m"], "code": c["weather_code"], "wind": round(c["wind_speed_10m"]),
+            "days": [{"day": "Today" if i == 0 else datetime.strptime(d["time"][i], "%Y-%m-%d").strftime("%a"),
+                      "lo": round(d["temperature_2m_min"][i]), "hi": round(d["temperature_2m_max"][i]),
+                      "code": d["weather_code"][i], "rain": d["precipitation_probability_max"][i] or 0}
+                     for i in range(3)]}
+    try:   # 24-h mean PM, as the Indian AQI is defined
+        a = json.loads(get("https://air-quality-api.open-meteo.com/v1/air-quality?" + q +
+                           "&hourly=pm2_5,pm10&past_days=1&forecast_days=1"))["hourly"]
+        now = datetime.now().strftime("%Y-%m-%dT%H:00")
+        n = a["time"].index(now) + 1 if now in a["time"] else len(a["time"])
+        pm25 = [v for v in a["pm2_5"][max(0, n - 24):n] if v is not None]
+        pm10 = [v for v in a["pm10"][max(0, n - 24):n] if v is not None]
+        data["aqi"], data["aqi_cat"] = india_aqi(sum(pm25) / len(pm25), sum(pm10) / len(pm10))
+        data["pm25"] = round(pm25[-1])
+    except Exception as e:
+        print(f"{datetime.now():%H:%M:%S} air quality failed: {e}", file=sys.stderr, flush=True)
+    _weather[key] = (time.time(), data)
+    return data
+
+
+def fetch_server():
+    """The Pi monitor's report cut to what the screen shows (its full report is several KB)."""
+    d = json.loads(get("http://localhost:34001/api/v1.0/get-history?n=1", timeout=3))["data"]
+    if isinstance(d, list):
+        d = d[0]
+    names = {"nvme0n1": "NVMe", "mmcblk0": "SD", "sda": "sda", "sdb": "sdb", "sdc": "sdc", "sdd": "sdd"}
+    disks = [{"name": names.get(k[10:-8], k[10:-8]), "pct": round(v)} for k, v in d.items()
+             if k.startswith("disk_/dev/") and k.endswith("_percent") and v is not None]
+    return {"cpu": round(d.get("cpu_percent") or 0), "temp": round(d.get("cpu_temperature") or 0, 1),
+            "ram": round(d.get("memory_percent") or 0), "fan": d.get("pwm_fan_speed") or 0,
+            "dn": d.get("network_download_speed") or 0, "up": d.get("network_upload_speed") or 0,
+            "uptime_h": int((time.time() - (d.get("boot_time") or time.time())) // 3600), "disks": disks}
+
+
 def market_hours(now=None):
     now = now or datetime.now()   # the Pi runs on IST
     return now.weekday() < 5 and (9, 0) <= (now.hour, now.minute) <= (15, 45)
@@ -182,10 +254,25 @@ def snapshot():
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path.split("?")[0] != "/feed":
-            self.send_error(404)
+        path, _, query = self.path.partition("?")
+        try:
+            if path == "/feed":
+                data = snapshot()
+            elif path == "/weather":
+                args = dict(p.split("=", 1) for p in query.split("&") if "=" in p)
+                data = fetch_weather(float(args["lat"]), float(args["lon"]))
+            elif path == "/server":
+                data = fetch_server()
+            else:
+                self.send_error(404)
+                return
+        except (KeyError, ValueError):
+            self.send_error(400, "need lat and lon")
             return
-        body = json.dumps(snapshot(), separators=(",", ":")).encode()
+        except Exception as e:
+            self.send_error(502, str(e)[:100])
+            return
+        body = json.dumps(data, separators=(",", ":")).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
@@ -205,6 +292,9 @@ def self_check():
     assert (g["g24"], g["g22"], g["session"], g["prev_g24"], g["chg"]) == (124890, 114399, "PM", 125615, -725), g
     assert parse_ibja("Gold 999 125085 Gold 916 114578")["session"] == "AM"   # before the PM rate is out
     assert market_hours(datetime(2026, 12, 21, 10, 0)) and not market_hours(datetime(2026, 12, 20, 10, 0))
+    # PM2.5 75 sits in 61-90 -> 101-200: 101 + 99 * 14/29 = 149
+    assert india_aqi(25, 40) == (42, "Good") and india_aqi(75, 120) == (149, "Moderate")
+    assert india_aqi(180, 300) == (346, "Very Poor") and india_aqi(600, 900)[1] == "Severe"
 
 
 if __name__ == "__main__":
