@@ -40,11 +40,15 @@ private:
     Storage* _storage = nullptr;
     FaceRenderer* _face = nullptr;
     
-    WeatherData _data;
+    static const int MAX_CITIES = 4;
+    WeatherData _data[MAX_CITIES];
+    int _city = 0;        // which city is on screen
     bool _isFetching = false;
-    int _viewMode = 0; // 0 = current, 1 = forecast
-    
-    void _fetchWeather();
+    int _viewMode = 0;    // 0 = current, 1 = forecast
+
+    int _cityCount() const;
+    void _cityInfo(int i, String& name, float& lat, float& lon) const;
+    void _fetchWeather(int city);
     const uint8_t* _getIconForCode(int code);
     static const char* _conditionName(int code);
     

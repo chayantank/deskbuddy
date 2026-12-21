@@ -14,12 +14,28 @@ void AppWeather::begin(DisplayManager* dm, Storage* storage, FaceRenderer* face)
     _face = face;
 }
 
+struct WeatherCity { const char* name; float lat, lon; };
+#ifdef WEATHER_CITIES
+static const WeatherCity CITIES[] = { WEATHER_CITIES };
+static const int NUM_CITIES = sizeof(CITIES) / sizeof(CITIES[0]);
+#else
+static const WeatherCity* CITIES = nullptr;
+static const int NUM_CITIES = 0;
+#endif
+
+int AppWeather::_cityCount() const { return NUM_CITIES ? min(NUM_CITIES, MAX_CITIES) : 1; }
+
+void AppWeather::_cityInfo(int i, String& name, float& lat, float& lon) const {
+    if (NUM_CITIES) { name = CITIES[i].name; lat = CITIES[i].lat; lon = CITIES[i].lon; return; }
+    name = _storage ? _storage->getCityName() : String("");   // the city from the setup portal
+    lat = _storage ? _storage->getLatitude() : 0;
+    lon = _storage ? _storage->getLongitude() : 0;
+}
+
 void AppWeather::onEnter() {
     _viewMode = 0;
-    // Force fetch if invalid or old
-    if (!_data.isValid || millis() - _data.lastFetch > WEATHER_REFRESH_MS) {
-        _fetchWeather();
-    }
+    _city = 0;
+    backgroundUpdate();
 }
 
 void AppWeather::onExit() {
@@ -30,25 +46,25 @@ void AppWeather::update() {
 }
 
 void AppWeather::backgroundUpdate() {
-    if (WiFi.status() == WL_CONNECTED) {
-        if (!_data.isValid || (millis() - _data.lastFetch > WEATHER_REFRESH_MS)) {
-            _fetchWeather();
-        }
-    }
+    if (WiFi.status() != WL_CONNECTED) return;
+    for (int i = 0; i < _cityCount(); i++)
+        if (!_data[i].isValid || millis() - _data[i].lastFetch > WEATHER_REFRESH_MS) _fetchWeather(i);
 }
 
+// Tap: city 1 now -> city 1 forecast -> city 2 now -> ... ; check = refresh this city
 void AppWeather::handleTouch(TouchEvent event) {
     if (event == TouchEvent::TAP) {
-        _viewMode = (_viewMode + 1) % 2; // Toggle between current and forecast
+        if (_viewMode == 0) _viewMode = 1;
+        else { _viewMode = 0; _city = (_city + 1) % _cityCount(); }
     } else if (event == TouchEvent::LONG_PRESS) {
-        _fetchWeather(); // Force refresh
+        _fetchWeather(_city);
     }
 }
 
 void AppWeather::render() {
     if (!_dm) return;
     
-    if (!_data.isValid) {
+    if (!_data[_city].isValid) {
         _dm->drawCenteredText("No Data", 24, 1);
         if (WiFi.status() != WL_CONNECTED) {
             _dm->drawCenteredText("WiFi Disconnected", 40, 1);
@@ -64,51 +80,52 @@ void AppWeather::render() {
         _renderForecast();
     }
     
-    // Pagination dots
+    // Page dots: two per city (now, forecast)
     Adafruit_SSD1306& d = _dm->display();
-    int startX = SCREEN_W / 2 - 4;
-    d.drawPixel(startX, 60, _viewMode == 0 ? SSD1306_WHITE : SSD1306_BLACK);
-    if (_viewMode == 0) d.fillCircle(startX, 60, 2, SSD1306_WHITE);
-    
-    d.drawPixel(startX + 8, 60, _viewMode == 1 ? SSD1306_WHITE : SSD1306_BLACK);
-    if (_viewMode == 1) d.fillCircle(startX + 8, 60, 2, SSD1306_WHITE);
+    int pages = _cityCount() * 2, page = _city * 2 + _viewMode;
+    int x0 = SCREEN_W / 2 - (pages - 1) * 3;
+    for (int i = 0; i < pages; i++) {
+        if (i == page) d.fillRect(x0 + i * 6 - 1, 61, 3, 3, SSD1306_WHITE);
+        else d.drawPixel(x0 + i * 6, 62, SSD1306_WHITE);
+    }
 }
-
 
 void AppWeather::_renderCurrent() {
     Adafruit_SSD1306& d = _dm->display();
     d.setTextSize(1);
-    String header = _storage ? _storage->getCityName() : String("");
+    const WeatherData& w = _data[_city];
+    String header; float lat, lon;
+    _cityInfo(_city, header, lat, lon);
     if (header.length() == 0) header = "WEATHER";
     header.toUpperCase();
     d.setCursor(0, 1);
     d.print(header.substring(0, 21));
     d.drawFastHLine(0, 10, SCREEN_W, SSD1306_WHITE);
 
-    d.drawBitmap(2, 15, _getIconForCode(_data.weatherCode), 16, 16, SSD1306_WHITE);
+    d.drawBitmap(2, 15, _getIconForCode(w.weatherCode), 16, 16, SSD1306_WHITE);
     d.setTextSize(2);
     d.setCursor(24, 15);
-    d.print(_data.temp);
+    d.print(w.temp);
     d.print((char)248);   // degree sign (code page 437)
     d.setTextSize(1);
 
     char buf[24];
-    snprintf(buf, sizeof(buf), "feels %d%c", _data.feels, (char)248);
+    snprintf(buf, sizeof(buf), "feels %d%c", w.feels, (char)248);
     d.setCursor(SCREEN_W - _dm->iconTextWidth(buf), 14);
     d.print(buf);
-    snprintf(buf, sizeof(buf), "hum %d%%", _data.hum);
+    snprintf(buf, sizeof(buf), "hum %d%%", w.hum);
     d.setCursor(SCREEN_W - _dm->iconTextWidth(buf), 24);
     d.print(buf);
 
     d.setCursor(0, 35);
-    d.print(_conditionName(_data.weatherCode));
-    snprintf(buf, sizeof(buf), "%dkm/h", _data.wind);
+    d.print(_conditionName(w.weatherCode));
+    snprintf(buf, sizeof(buf), "%dkm/h", w.wind);
     d.setCursor(SCREEN_W - _dm->iconTextWidth(buf), 35);
     d.print(buf);
 
-    if (_data.aqi >= 0) {   // India AQI; inverted when Poor or worse so it stands out
-        snprintf(buf, sizeof(buf), "AQI %d %s", _data.aqi, _data.aqiCat);
-        bool bad = _data.aqi > 200;
+    if (w.aqi >= 0) {   // India AQI; inverted when Poor or worse so it stands out
+        snprintf(buf, sizeof(buf), "AQI %d %s", w.aqi, w.aqiCat);
+        bool bad = w.aqi > 200;
         if (bad) d.fillRoundRect(0, 45, SCREEN_W, 11, 2, SSD1306_WHITE);
         _dm->printIconText((SCREEN_W - _dm->iconTextWidth(buf)) / 2, 47, buf, bad ? SSD1306_BLACK : SSD1306_WHITE);
     }
@@ -118,20 +135,26 @@ void AppWeather::_renderForecast() {
     Adafruit_SSD1306& d = _dm->display();
     d.setTextSize(1);
     d.setCursor(0, 1);
-    d.print("3-DAY FORECAST");
+    const WeatherData& w = _data[_city];
+    String name; float lat, lon;
+    _cityInfo(_city, name, lat, lon);
+    name.toUpperCase();
+    d.print(name.substring(0, 12));
+    d.setCursor(SCREEN_W - 48, 1);
+    d.print("3-DAY");
     d.drawFastHLine(0, 10, SCREEN_W, SSD1306_WHITE);
 
     for (int i = 0; i < 3; i++) {
         int cx = 21 + i * 43;   // column centre
         char buf[12];
-        d.setCursor(cx - _dm->iconTextWidth(_data.day[i]) / 2, 13);
-        d.print(_data.day[i]);
-        d.drawBitmap(cx - 8, 22, _getIconForCode(_data.dailyCode[i]), 16, 16, SSD1306_WHITE);
-        snprintf(buf, sizeof(buf), "%d/%d", _data.minTemp[i], _data.maxTemp[i]);
+        d.setCursor(cx - _dm->iconTextWidth(w.day[i]) / 2, 13);
+        d.print(w.day[i]);
+        d.drawBitmap(cx - 8, 22, _getIconForCode(w.dailyCode[i]), 16, 16, SSD1306_WHITE);
+        snprintf(buf, sizeof(buf), "%d/%d", w.minTemp[i], w.maxTemp[i]);
         d.setCursor(cx - _dm->iconTextWidth(buf) / 2, 40);
         d.print(buf);
-        if (_data.rain[i] >= 20) {
-            snprintf(buf, sizeof(buf), "%d%%", _data.rain[i]);
+        if (w.rain[i] >= 20) {
+            snprintf(buf, sizeof(buf), "%d%%", w.rain[i]);
             d.setCursor(cx - _dm->iconTextWidth(buf) / 2, 49);
             d.print(buf);
         }
@@ -139,34 +162,36 @@ void AppWeather::_renderForecast() {
 }
 
 // Through the Pi feed: plain HTTP on the LAN (fast) instead of TLS to Open-Meteo from the chip
-void AppWeather::_fetchWeather() {
-    if (WiFi.status() != WL_CONNECTED || !_storage) return;
+void AppWeather::_fetchWeather(int city) {
+    if (WiFi.status() != WL_CONNECTED) return;
+    WeatherData& w = _data[city];
+    String name; float lat, lon;
+    _cityInfo(city, name, lat, lon);
     _isFetching = true;
-    _data.lastFetch = millis();   // also rate-limits retries when the Pi is down
+    w.lastFetch = millis();   // also rate-limits retries when the Pi is down
     HTTPClient http;
     http.setTimeout(4000);        // the Pi may need a moment if its cache is cold
-    String url = String(FEED_BASE "/weather?lat=") + String(_storage->getLatitude(), 4) +
-                 "&lon=" + String(_storage->getLongitude(), 4);
+    String url = String(FEED_BASE "/weather?lat=") + String(lat, 4) + "&lon=" + String(lon, 4);
     if (http.begin(url) && http.GET() == HTTP_CODE_OK) {
         JsonDocument doc;
         if (!deserializeJson(doc, http.getStream())) {
-            _data.temp = doc["t"] | 0;
-            _data.feels = doc["feels"] | 0;
-            _data.hum = doc["hum"] | 0;
-            _data.wind = doc["wind"] | 0;
-            _data.weatherCode = doc["code"] | -1;
-            _data.aqi = doc["aqi"] | -1;
-            strlcpy(_data.aqiCat, doc["aqi_cat"] | "", sizeof(_data.aqiCat));
+            w.temp = doc["t"] | 0;
+            w.feels = doc["feels"] | 0;
+            w.hum = doc["hum"] | 0;
+            w.wind = doc["wind"] | 0;
+            w.weatherCode = doc["code"] | -1;
+            w.aqi = doc["aqi"] | -1;
+            strlcpy(w.aqiCat, doc["aqi_cat"] | "", sizeof(w.aqiCat));
             JsonArray days = doc["days"];
             for (int i = 0; i < 3 && i < (int)days.size(); i++) {
-                strlcpy(_data.day[i], days[i]["day"] | "", sizeof(_data.day[i]));
-                _data.minTemp[i] = days[i]["lo"] | 0;
-                _data.maxTemp[i] = days[i]["hi"] | 0;
-                _data.rain[i] = days[i]["rain"] | 0;
-                _data.dailyCode[i] = days[i]["code"] | -1;
+                strlcpy(w.day[i], days[i]["day"] | "", sizeof(w.day[i]));
+                w.minTemp[i] = days[i]["lo"] | 0;
+                w.maxTemp[i] = days[i]["hi"] | 0;
+                w.rain[i] = days[i]["rain"] | 0;
+                w.dailyCode[i] = days[i]["code"] | -1;
             }
-            _data.isValid = true;
-            if (_face && _data.weatherCode <= 1) _face->onGoodWeather();
+            w.isValid = true;
+            if (_face && w.weatherCode <= 1) _face->onGoodWeather();
         }
     }
     http.end();
