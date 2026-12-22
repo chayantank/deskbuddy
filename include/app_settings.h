@@ -9,6 +9,7 @@
 #include "touch_input.h"
 
 #include "face_renderer.h"
+#include "ui_kit.h"
 
 class AppSettings {
 public:
@@ -27,7 +28,9 @@ private:
     FaceRenderer* _face = nullptr;
     
     int _menuIndex = 0;
+public:
     static const int NUM_SETTINGS = 11;
+private:
     bool _autoCycle = false;
     int _armedRow = -1;              // destructive row waiting for a second press
     unsigned long _armedAt = 0;
@@ -41,5 +44,9 @@ private:
     uint8_t _eyeStyle = 0;
     uint32_t _sleepTimeout = 120000;
     
-    void _drawSettingRow(int y, const char* label, const char* valStr, bool selected);
+    // Animation: the selection pill springs between rows, the list glides to keep it in view
+    UI::Tween _sel, _scroll;
+    unsigned long _enterAt = 0, _changedAt = 0;
+    const char* _rowLabel = "";
+    const char* _label(int idx, char* buf, size_t n);   // sets _rowLabel, returns the value text
 };
