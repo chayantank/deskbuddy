@@ -21,6 +21,7 @@ struct WeatherData {
 
     bool isValid = false;
     unsigned long lastFetch = 0;
+    unsigned long okAt = 0;       // last successful fetch
 };
 
 class AppWeather {
@@ -56,6 +57,7 @@ private:
     int _cityCount() const { return _nCities; }
     void _cityInfo(int i, String& name, float& lat, float& lon) const;
     void _parse(WeatherData& w, const char* body);
+    const char* _status(const char* normal) const;   // header right: refreshing dots / "old" / normal
     static const char* _conditionName(int code);
 
     unsigned long _enterAt = 0, _pageAt = 0;   // entrance animations

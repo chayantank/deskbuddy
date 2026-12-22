@@ -265,7 +265,7 @@ void AppWeather::_renderCurrent(const char* name) {
         }
         _dm->printIconText(px, y + 1, buf, bad ? SSD1306_BLACK : SSD1306_WHITE);
     }
-    UI::header(_dm, name, "NOW", _enterAt);
+    UI::header(_dm, name, _status("NOW"), _enterAt);
 }
 
 void AppWeather::_renderForecast(const char* name) {
@@ -298,7 +298,7 @@ void AppWeather::_renderForecast(const char* name) {
         }
         if (i) for (int yy = 14; yy < 58; yy += 3) d.drawPixel(cx - 22, yy, SSD1306_WHITE);
     }
-    UI::header(_dm, name, "3-DAY", _enterAt);
+    UI::header(_dm, name, _status("3-DAY"), _enterAt);
 }
 
 void AppWeather::_parse(WeatherData& w, const char* body) {
@@ -320,6 +320,7 @@ void AppWeather::_parse(WeatherData& w, const char* body) {
             w.dailyCode[i] = days[i]["code"] | -1;
         }
         w.isValid = true;
+        w.okAt = millis();
         if (_face && w.weatherCode <= 1) _face->onGoodWeather();
     }
 }
@@ -335,4 +336,12 @@ const char* AppWeather::_conditionName(int code) {   // WMO weather codes
     if (code <= 82) return "Showers";
     if (code <= 86) return "Snow showers";
     return "Thunderstorm";
+}
+
+// ✓ refresh shows dots until the answer lands; data the Pi hasn't renewed for 2 refreshes says "old"
+const char* AppWeather::_status(const char* normal) const {
+    static const char* DOTS[] = {".", "..", "..."};
+    if (_forceCity == _city) return DOTS[(millis() / 300) % 3];
+    if (_data[_city].okAt && millis() - _data[_city].okAt > 2 * WEATHER_REFRESH_MS) return "old";
+    return normal;
 }

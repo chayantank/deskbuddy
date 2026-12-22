@@ -27,7 +27,7 @@ void AppClock::onEnter() {
             _mode = (ClockMode)saved;
         }
     }
-    _modeShownAt = millis() - 400;   // a shorter name flash when the app opens
+    _modeShownAt = 0;   // no name pill on open: the user came to read the time
     _modeDot.snap((int)_mode);
     _chip.snap(_chipX(_tmrPresetIdx));
 }
@@ -50,6 +50,12 @@ void AppClock::tick() {
         } else {
             _tmrRemaining = _tmrDuration - (now - _tmrStart);
         }
+    }
+    if (_pausedAt && now - _pausedAt > 30 * 60000UL) {   // paused and forgotten for 30 min: start fresh
+        _pausedAt = 0;
+        unsigned long preset = _tmrPresets[_tmrPresetIdx] * 60000UL;
+        if (!_tmrRunning && _tmrRemaining) _tmrRemaining = preset;
+        if (!_pomoRunning) { _pomoPhase = Pomo::FOCUS; _pomoRound = 1; _pomoLeft = _pomoLength(Pomo::FOCUS); }
     }
     if (_pomoRunning) {
         if ((long)(now - _pomoEnd) >= 0) {   // phase over: load the next one, paused, and ring
@@ -95,9 +101,7 @@ void AppClock::handleTouch(TouchEvent event) {
     unsigned long preset = _tmrPresets[_tmrPresetIdx] * 60000UL;
     bool tmrIdle = !_tmrRunning && _tmrRemaining == preset;
     if (event == TouchEvent::TAP) {
-        if (_mode == ClockMode::MODE_POMODORO && !_pomoRunning && _pomoLeft != _pomoLength(_pomoPhase)) {
-            _pomoPhase = Pomo::FOCUS; _pomoRound = 1; _pomoLeft = _pomoLength(Pomo::FOCUS);   // reset the session
-        } else if (_mode == ClockMode::MODE_TIMER && tmrIdle && _tmrPresetIdx < TMR_PRESETS - 1) {
+        if (_mode == ClockMode::MODE_TIMER && tmrIdle && _tmrPresetIdx < TMR_PRESETS - 1) {
             _tmrPresetIdx++;
             _tmrRemaining = _tmrPresets[_tmrPresetIdx] * 60000UL;
             _chip.set(_chipX(_tmrPresetIdx));
@@ -111,11 +115,11 @@ void AppClock::handleTouch(TouchEvent event) {
             else if (_swElapsed > 0) _swElapsed = 0;                // reset
             else { _swStart = millis(); _swRunning = true; }        // start
         } else if (_mode == ClockMode::MODE_TIMER) {
-            if (_tmrRunning) _tmrRunning = false;                   // pause
-            else if (_tmrRemaining == 0 || !tmrIdle) _tmrRemaining = preset;   // done or paused: reset
-            else { _tmrRunning = true; _tmrDuration = preset; _tmrStart = millis(); }   // start
+            if (_tmrRunning) { _tmrRunning = false; _pausedAt = millis(); }       // pause
+            else if (_tmrRemaining == 0) _tmrRemaining = preset;                  // done: reset
+            else { _tmrRunning = true; _tmrDuration = _tmrRemaining; _tmrStart = millis(); }   // start / resume
         } else if (_mode == ClockMode::MODE_POMODORO) {
-            if (_pomoRunning) _pomoRunning = false;                 // pause (keeps time left)
+            if (_pomoRunning) { _pomoRunning = false; _pausedAt = millis(); }   // pause (keeps time left)
             else { _pomoEnd = millis() + _pomoLeft; _pomoRunning = true; }   // start / resume
         }
     }
@@ -360,13 +364,14 @@ void AppClock::_renderTimer() {
         }
         d.setTextColor(SSD1306_WHITE);
     } else {
-        float pct = _tmrDuration ? 100.0f * (1.0f - (float)_tmrRemaining / _tmrDuration) : 100.0f;
+        unsigned long total = _tmrPresets[_tmrPresetIdx] * 60000UL;   // resumes restart _tmrDuration
+        float pct = 100.0f * (1.0f - (float)_tmrRemaining / total);
         UI::bar(d, 4, y, SCREEN_W - 8, 7, pct);
     }
 
     if (_tmrRunning) _dm->drawCenteredText("\xFB pause  tap next", 54, 1);
     else if (_tmrRemaining == 0) _dm->drawCenteredText("DONE!  \xFB reset", 54, 1);
-    else if (!idle) _dm->drawCenteredText("paused  \xFB reset", 54, 1);
+    else if (!idle) _dm->drawCenteredText("paused  \xFB resume", 54, 1);
     else _dm->drawCenteredText("\xFB start  tap time", 54, 1);
     snprintf(buf, sizeof(buf), "%d MIN", _tmrPresets[_tmrPresetIdx]);
     UI::header(_dm, "TIMER", buf, _modeShownAt);
@@ -429,8 +434,7 @@ void AppClock::_renderPomodoro() {
         d.fillCircle(hx, by + 3, r, SSD1306_WHITE);
     }
     bool fresh = _pomoLeft == _pomoLength(_pomoPhase);
-    if (!_pomoRunning && !fresh) snprintf(buf, sizeof(buf), "\xFB resume  tap reset");
-    else snprintf(buf, sizeof(buf), "%s  today %d", _pomoRunning ? "\xFB pause" : "\xFB start", _pomoToday);
+    snprintf(buf, sizeof(buf), "%s  today %d", _pomoRunning ? "\xFB pause" : fresh ? "\xFB start" : "\xFB resume", _pomoToday);
     _dm->drawCenteredText(buf, 54, 1);
 
     UI::header(_dm, title, nullptr, _modeShownAt, 36);

@@ -51,4 +51,5 @@ private:
     unsigned long _shownAt = 0, _changedAt = 0, _lastTick = 0;
 
     void _drawIcon(int idx, int16_t cx, int16_t cy, float scale, bool live, unsigned long t);
+    uint8_t _opens = 0;   // menus shown since power-on (usage hint for the first 3)
 };

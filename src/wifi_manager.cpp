@@ -180,15 +180,23 @@ void WifiManager::update() {
             }
         }
     } 
+    else if (_state == WifiState::FAILED) {
+        if (WiFi.status() == WL_CONNECTED) _state = WifiState::CONNECTED;
+        else if (millis() - _connectStartTime > 60000) {
+            _connectStartTime = millis();
+            String pass = _storage->getWifiPass();
+            WiFi.begin(_storage->getWifiSSID().c_str(), pass.length() ? pass.c_str() : NULL);
+        }
+    }
     else if (_state == WifiState::CONNECTING) {
         if (WiFi.status() == WL_CONNECTED) {
             _state = WifiState::CONNECTED;
             Serial.println("WiFi Connected!");
         } else if (millis() - _connectStartTime > 15000) {
-            // Timeout after 15s: open the setup portal instead of sitting offline
+            // Router still booting after a power cut, or away: run offline and keep retrying.
+            // (The setup portal is for no saved network: Settings > Reset WiFi, or the serial command.)
             _state = WifiState::FAILED;
-            Serial.println("WiFi Connect Failed, starting portal");
-            startPortal();
+            _connectStartTime = millis();
         } else {
             _drawConnectingScreen();
         }

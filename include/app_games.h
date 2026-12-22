@@ -35,6 +35,7 @@ public:
     void render();
     void handleTouch(TouchEvent event);
     bool inGame() const { return _selectedGame != GameID::NONE; }
+    bool isPlaying() const { return _playing(); }   // a run in progress (not Ready / Game Over)
 
 private:
     DisplayManager* _dm = nullptr;

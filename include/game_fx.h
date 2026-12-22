@@ -78,6 +78,6 @@ void drawGameOver(DisplayManager* dm, const char* title, int score, const char* 
                   bool newBest, unsigned long t0, const char* unit = nullptr);
 
 // True once the Game Over panel has settled; taps before that are ignored (no accidental retry)
-inline bool overReady(unsigned long t0) { return millis() - t0 > 550; }
+inline bool overReady(unsigned long t0) { return millis() - t0 > 300; }
 
 } // namespace GameFx

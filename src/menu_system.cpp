@@ -47,9 +47,12 @@ void MenuSystem::begin(DisplayManager* dm) {
 void MenuSystem::show(AppID from) {
     _active = true;
     _returnApp = from;
+    if (_opens < 255) _opens++;
     _openAt = 0;
     _openApp = AppID::NONE;
-    _pos = _tail = (float)_target;   // reopen at rest on the last item
+    for (int i = 0; i < MENU_ITEM_COUNT; i++)   // reopen on the app you came from
+        if (MENU_ITEMS[i].id == from) { _target = i; _currentIndex = i; }
+    _pos = _tail = (float)_target;
     _vel = 0;
     _lastInteractionTime = _shownAt = _changedAt = _lastTick = millis();
     _dm->startTransition(Transition::SLIDE_UP, 250);
@@ -202,8 +205,13 @@ void MenuSystem::render() {
     float lt = clamp((now - _changedAt) / 260.0f, 0, 1);
     int ly = LABEL_Y + (int)roundf((1 - easeOutBack(lt)) * 4);
     d.setTextSize(1);
-    d.setCursor(CX - (int)strlen(name) * 3 + 1, ly);
-    d.print(name);
+    // First few menus after power-on: the label takes turns with how to use it
+    if (_opens <= 3 && (now - _changedAt) > 1500 && ((now - _changedAt) / 1500) % 2) {
+        _dm->drawCenteredText("tap next  \xFB open", ly, 1);
+    } else {
+        d.setCursor(CX - (int)strlen(name) * 3 + 1, ly);
+        d.print(name);
+    }
 
     // 5. Page indicator: a worm that stretches from the old dot to the new one
     const int DOT = 6, x0 = CX - (MENU_ITEM_COUNT - 1) * DOT / 2;

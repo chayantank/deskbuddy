@@ -70,7 +70,7 @@ void AppWorldInfo::_poll() {
     bool ok; const char* body;
     if (NetFetch::take(FetchOwner::INFO, ok, body)) {
         JsonDocument doc;
-        _lastFetchFailed = !ok || deserializeJson(doc, body);
+        _lastFetchFailed = !ok || deserializeJson(doc, body) != DeserializationError::Ok;
         if (!_lastFetchFailed) { _feed = doc; _haveFeed = true; }
         _lastFetch = millis();
         _wantFetch = false;
@@ -118,10 +118,13 @@ void AppWorldInfo::render() {
 
     // Page dots, plus a hollow corner marker when the last refresh failed (showing older data)
     UI::pageDots(d, (int)InfoType::COUNT, _dot.get());
-    if (_lastFetchFailed) d.drawRect(0, 60, 4, 4, SSD1306_WHITE);
 }
 
 void AppWorldInfo::_header(const char* title, const char* right) {
+    // ✓ refresh shows dots until the answer lands; a failed refresh (older data on screen) says "old"
+    static const char* DOTS[] = {".", "..", "..."};
+    if (_wantFetch) right = DOTS[(millis() / 300) % 3];
+    else if (_lastFetchFailed && _haveFeed) right = "old";
     UI::header(_dm, title, right, _enterAt);
 }
 

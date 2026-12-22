@@ -50,6 +50,7 @@ private:
     
     // Timer state
     unsigned long _tmrDuration = 0;
+    unsigned long _pausedAt = 0;      // last pause of the timer or Pomodoro (0 = none)
     unsigned long _tmrStart = 0;
     unsigned long _tmrRemaining = 0;
     bool _tmrRunning = false;

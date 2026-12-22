@@ -138,7 +138,7 @@ void drawHoldRing() {
     if (!g_touch.isTouching()) return;
     unsigned long held = g_touch.touchDuration();
     bool onFace = g_currentApp == AppID::FACE && !g_menu.isActive();
-    bool playing = g_currentApp == AppID::GAMES && appGames.inGame() && !g_menu.isActive();
+    bool playing = g_currentApp == AppID::GAMES && appGames.isPlaying() && !g_menu.isActive();
     unsigned long start = playing ? 700 : 150;   // in a game, ordinary flaps never show it
     if (held < start) return;
     if (held >= TOUCH_CANCEL_MS) { if (!onFace) drawHoldIcon(HoldIcon::CANCEL, 0); return; }
@@ -303,12 +303,13 @@ void loop() {
     g_face.setPetHold(g_currentApp == AppID::FACE && !g_menu.isActive() && g_touch.isTouching()
                       ? g_touch.touchDuration() : 0);
 
-    // Timer finished (on any screen): show the clock, flash the screen until touched (max 30 s)
+    // Timer finished (on any screen): show the clock, flash the screen until touched (max 10 s)
     appClock.tick();
-    if (appClock.takeTimerDone()) {
+    // ...but never in the middle of a game run: it rings once the run ends
+    if (!(g_currentApp == AppID::GAMES && appGames.isPlaying()) && appClock.takeTimerDone()) {
         if (g_menu.isActive()) { g_menu.hide(); g_menu.clearSelectedApp(); }
         switchApp(AppID::CLOCK);
-        g_alarmUntil = millis() + 30000;
+        g_alarmUntil = millis() + 10000;   // then the Clock's own "time's up" stays on screen
     }
     if (g_alarmUntil && millis() > g_alarmUntil) g_alarmUntil = 0;
     g_display.display().invertDisplay(g_alarmUntil && (millis() / 400) % 2);
@@ -358,15 +359,15 @@ void loop() {
     if (!menuSeen && g_currentApp == AppID::FACE && !g_menu.isActive() && !g_touch.isTouching() &&
         millis() > 6000 && (millis() / 1000) % 12 < 4) {
         Adafruit_SSD1306& d = g_display.display();
-        int w = g_display.iconTextWidth("hold \xFB menu") + 8;
+        int w = g_display.iconTextWidth("hold till \xFB") + 8;
         d.fillRoundRect((SCREEN_W - w) / 2, 54, w, 10, 3, SSD1306_BLACK);
-        g_display.drawCenteredText("hold \xFB menu", 55, 1);
+        g_display.drawCenteredText("hold till \xFB", 55, 1);
     }
 
     // Back to the face after a while untouched; the Clock may stay up as a desk clock
     if (millis() - lastTouch > IDLE_RETURN_MS && !g_menu.isActive() && !g_alarmUntil &&
         g_currentApp != AppID::FACE && g_currentApp != AppID::CLOCK && !g_storage.getAutoCycle() &&
-        !(g_currentApp == AppID::GAMES && appGames.inGame())) {
+        !(g_currentApp == AppID::GAMES && appGames.isPlaying())) {
         switchApp(AppID::FACE);
     }
 
