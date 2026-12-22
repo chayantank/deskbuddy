@@ -21,7 +21,6 @@ private:
     DisplayManager* _dm = nullptr;
     Storage* _storage = nullptr;
     
-    bool _isFetching = false;
     unsigned long _lastFetchTime = 0;
     const unsigned long REFRESH_INTERVAL_MS = 3000; // Auto refresh every 3 seconds
     int _page = 0;                                  // 0 = live stats, 1 = storage
@@ -37,5 +36,5 @@ private:
     bool _lastFailed = false;
 
     void _bar(int x, int y, int w, int pct);
-    void _fetchServerStats();
+    void _poll();
 };

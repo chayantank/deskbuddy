@@ -5,7 +5,7 @@
 #include "app_world_info.h"
 #include "config.h"
 #include <WiFi.h>
-#include <HTTPClient.h>
+#include "net_fetch.h"
 
 static const unsigned long HEADLINE_MS = 9000;   // time per headline
 static const unsigned long SCROLL_MS = 2500;     // time per 4-line window of a long headline
@@ -43,13 +43,14 @@ void AppWorldInfo::begin(DisplayManager* dm, Storage* storage) {
 void AppWorldInfo::onEnter() {
     _headline = _lineOffset = 0;
     _pageTimer = millis();
-    if (!_haveFeed || millis() - _lastFetch > INFO_REFRESH_MS) _fetch();
+    if (!_haveFeed) _wantFetch = true;
+    _poll();
 }
 
 void AppWorldInfo::onExit() {}
 
 void AppWorldInfo::update() {
-    if (millis() - _lastFetch > INFO_REFRESH_MS) _fetch();
+    _poll();
 }
 
 void AppWorldInfo::handleTouch(TouchEvent event) {
@@ -58,27 +59,24 @@ void AppWorldInfo::handleTouch(TouchEvent event) {
         _headline = _lineOffset = 0;
         _pageTimer = millis();
     } else if (event == TouchEvent::LONG_PRESS) {
-        _fetch();
+        _wantFetch = true;
     }
 }
 
-void AppWorldInfo::_fetch() {
-    _lastFetch = millis();
-    if (WiFi.status() != WL_CONNECTED) { _lastFetchFailed = true; return; }
-    HTTPClient http;
-    http.setTimeout(3000);   // LAN: normally answers in well under 100 ms
-    _lastFetchFailed = true;
-    if (http.begin(FEED_BASE "/feed")) {
-        if (http.GET() == HTTP_CODE_OK) {
-            JsonDocument doc;
-            if (!deserializeJson(doc, http.getStream())) {
-                _feed = doc;
-                _haveFeed = true;
-                _lastFetchFailed = false;
-            }
-        }
-        http.end();
+void AppWorldInfo::_poll() {
+    bool ok; const char* body;
+    if (NetFetch::take(FetchOwner::INFO, ok, body)) {
+        JsonDocument doc;
+        _lastFetchFailed = !ok || deserializeJson(doc, body);
+        if (!_lastFetchFailed) { _feed = doc; _haveFeed = true; }
+        _lastFetch = millis();
+        _wantFetch = false;
+        return;
     }
+    if (NetFetch::pending(FetchOwner::INFO)) return;
+    if (!_wantFetch && millis() - _lastFetch < INFO_REFRESH_MS) return;
+    if (WiFi.status() != WL_CONNECTED) { _lastFetchFailed = true; return; }
+    NetFetch::start(FetchOwner::INFO, FEED_BASE "/feed", 3000);   // busy: retried next frame
 }
 
 // ------------------------------------------------------------------ render ---

@@ -48,7 +48,8 @@ private:
     int _lineOffset = 0;
     unsigned long _pageTimer = 0;
 
-    void _fetch();
+    bool _wantFetch = true;
+    void _poll();
     void _header(const char* title, const char* right = nullptr);
     void _renderGold();
     void _renderMarkets();

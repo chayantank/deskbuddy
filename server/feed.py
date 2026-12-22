@@ -95,14 +95,25 @@ def parse_ibja(page):
     g24, session = am_pm(r"Gold 999")
     g22, _ = am_pm(r"Gold 916")
     silver, _ = am_pm(r"Silver 999")
+    rows = re.findall(r"(\d\d/\d\d/\d{4}) (\d{5,7}) \d{5,7} (\d{5,7}) \d{4,7} \d{4,7} (\d{5,7})",
+                      text[text.find("Previous"):])
+    prev = rows[0] if rows else None
     if not g24:
-        raise ValueError("IBJA: 24K rate not found")
-    prev = re.search(r"(\d\d/\d\d/\d{4}) (\d{5,7}) \d{5,7} (\d{5,7})", text[text.find("Previous"):])
+        # Before today's AM table is out the page shows only the last rate per gram; that rate
+        # belongs to the newest row's day, so compare it with the day before (rows[1]).
+        m = re.search(r"999 Purity (\d{4,6}) \(1 Gram\)", text)
+        m22 = re.search(r"916 Purity (\d{4,6}) \(1 Gram\)", text)
+        if not m:
+            raise ValueError("IBJA: 24K rate not found")
+        g24, session = int(m.group(1)) * 10, "LAST"
+        g22 = int(m22.group(1)) * 10 if m22 else None
+        silver = int(rows[0][3]) if rows else None
+        prev = rows[1] if len(rows) > 1 else None
     out = {"g24": g24, "g22": g22, "silver_kg": silver, "session": session,
            "g24_gst": round(g24 * 1.03), "unit": "Rs/10g, excl. 3% GST"}
     if prev:
-        p24 = int(prev.group(2))
-        out.update(prev_date=prev.group(1), prev_g24=p24, chg=g24 - p24, pct=round((g24 - p24) * 100 / p24, 2))
+        p24 = int(prev[1])
+        out.update(prev_date=prev[0], prev_g24=p24, chg=g24 - p24, pct=round((g24 - p24) * 100 / p24, 2))
     return out
 
 
@@ -287,10 +298,15 @@ def self_check():
     assert ascii_text("\u20b91,24,890 \u2013 \u2018Nifty\u2019") == "Rs 1,24,890 - 'Nifty'"
     assert trend(0.5, 40, 10) == "Bullish" and trend(-0.65, 9, 41) == "Bearish" and trend(0.1, 30, 20) == "Sideways"
     sample = ("<td>Purity AM PM</td> Gold 999 125085 124890 Gold 995 124584 124390 Gold 916 114578 114399 "
-              "Silver 999 148588 148050 Previous 30 Days AM PM 18/12/2026 125615 125112 115063 94211")
+              "Silver 999 148588 148050 Previous 30 Days AM PM 18/12/2026 125615 125112 115063 94211 73485 148065")
     g = parse_ibja(sample)
     assert (g["g24"], g["g22"], g["session"], g["prev_g24"], g["chg"]) == (124890, 114399, "PM", 125615, -725), g
     assert parse_ibja("Gold 999 125085 Gold 916 114578")["session"] == "AM"   # before the PM rate is out
+    early = ("999 Purity 12489 (1 Gram) 916 Purity 11440 (1 Gram) Purity AM PM Rates will be uploaded soon NA "
+             "Previous 30 Days AM PM 999 995 916 21/12/2026 125085 124584 114578 93814 73175 148588 48175 "
+             "18/12/2026 125615 125112 115063 94211 73485 148065 49250")
+    g = parse_ibja(early)   # before today's AM rate is out
+    assert (g["g24"], g["g22"], g["session"], g["silver_kg"], g["prev_g24"]) == (124890, 114400, "LAST", 148588, 125615), g
     assert market_hours(datetime(2026, 12, 21, 10, 0)) and not market_hours(datetime(2026, 12, 20, 10, 0))
     # PM2.5 75 sits in 61-90 -> 101-200: 101 + 99 * 14/29 = 149
     assert india_aqi(25, 40) == (42, "Good") and india_aqi(75, 120) == (149, "Moderate")

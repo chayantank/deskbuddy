@@ -4,7 +4,7 @@
 #include "app_weather.h"
 #include "config.h"
 #include <WiFi.h>
-#include <HTTPClient.h>
+#include "net_fetch.h"
 #include <ArduinoJson.h>
 #include "icons.h"
 
@@ -46,9 +46,26 @@ void AppWeather::update() {
 }
 
 void AppWeather::backgroundUpdate() {
-    if (WiFi.status() != WL_CONNECTED) return;
-    for (int i = 0; i < _cityCount(); i++)
-        if (!_data[i].isValid || millis() - _data[i].lastFetch > WEATHER_REFRESH_MS) _fetchWeather(i);
+    bool ok; const char* body;
+    if (_fetchCity >= 0 && NetFetch::take(FetchOwner::WEATHER, ok, body)) {
+        if (ok) _parse(_data[_fetchCity], body);
+        if (_forceCity == _fetchCity) _forceCity = -1;
+        _fetchCity = -1;
+    }
+    if (NetFetch::pending(FetchOwner::WEATHER) || WiFi.status() != WL_CONNECTED) return;
+    int pick = _forceCity;
+    for (int i = 0; pick < 0 && i < _cityCount(); i++)
+        if (!_data[i].lastFetch || millis() - _data[i].lastFetch > (_data[i].isValid ? WEATHER_REFRESH_MS : 60000UL)) pick = i;
+    if (pick < 0) return;
+    // Through the Pi feed: plain HTTP on the LAN (fast) instead of TLS to Open-Meteo from the chip
+    String name; float lat, lon;
+    _cityInfo(pick, name, lat, lon);
+    String url = String(FEED_BASE "/weather?lat=") + String(lat, 4) + "&lon=" + String(lon, 4);
+    // 4 s: the Pi may need a moment if its cache is cold
+    if (NetFetch::start(FetchOwner::WEATHER, url.c_str(), 4000)) {
+        _fetchCity = pick;
+        _data[pick].lastFetch = millis();   // also rate-limits retries when the Pi is down
+    }
 }
 
 // Tap: city 1 now -> city 1 forecast -> city 2 now -> ... ; check = refresh this city
@@ -57,7 +74,7 @@ void AppWeather::handleTouch(TouchEvent event) {
         if (_viewMode == 0) _viewMode = 1;
         else { _viewMode = 0; _city = (_city + 1) % _cityCount(); }
     } else if (event == TouchEvent::LONG_PRESS) {
-        _fetchWeather(_city);
+        _forceCity = _city;
     }
 }
 
@@ -65,7 +82,7 @@ void AppWeather::render() {
     if (!_dm) return;
     
     if (!_data[_city].isValid) {
-        _dm->drawCenteredText("No Data", 24, 1);
+        _dm->drawCenteredText(_fetchCity == _city ? "Loading..." : "No Data", 24, 1);
         if (WiFi.status() != WL_CONNECTED) {
             _dm->drawCenteredText("WiFi Disconnected", 40, 1);
         } else {
@@ -161,41 +178,27 @@ void AppWeather::_renderForecast() {
     }
 }
 
-// Through the Pi feed: plain HTTP on the LAN (fast) instead of TLS to Open-Meteo from the chip
-void AppWeather::_fetchWeather(int city) {
-    if (WiFi.status() != WL_CONNECTED) return;
-    WeatherData& w = _data[city];
-    String name; float lat, lon;
-    _cityInfo(city, name, lat, lon);
-    _isFetching = true;
-    w.lastFetch = millis();   // also rate-limits retries when the Pi is down
-    HTTPClient http;
-    http.setTimeout(4000);        // the Pi may need a moment if its cache is cold
-    String url = String(FEED_BASE "/weather?lat=") + String(lat, 4) + "&lon=" + String(lon, 4);
-    if (http.begin(url) && http.GET() == HTTP_CODE_OK) {
-        JsonDocument doc;
-        if (!deserializeJson(doc, http.getStream())) {
-            w.temp = doc["t"] | 0;
-            w.feels = doc["feels"] | 0;
-            w.hum = doc["hum"] | 0;
-            w.wind = doc["wind"] | 0;
-            w.weatherCode = doc["code"] | -1;
-            w.aqi = doc["aqi"] | -1;
-            strlcpy(w.aqiCat, doc["aqi_cat"] | "", sizeof(w.aqiCat));
-            JsonArray days = doc["days"];
-            for (int i = 0; i < 3 && i < (int)days.size(); i++) {
-                strlcpy(w.day[i], days[i]["day"] | "", sizeof(w.day[i]));
-                w.minTemp[i] = days[i]["lo"] | 0;
-                w.maxTemp[i] = days[i]["hi"] | 0;
-                w.rain[i] = days[i]["rain"] | 0;
-                w.dailyCode[i] = days[i]["code"] | -1;
-            }
-            w.isValid = true;
-            if (_face && w.weatherCode <= 1) _face->onGoodWeather();
+void AppWeather::_parse(WeatherData& w, const char* body) {
+    JsonDocument doc;
+    if (!deserializeJson(doc, body)) {
+        w.temp = doc["t"] | 0;
+        w.feels = doc["feels"] | 0;
+        w.hum = doc["hum"] | 0;
+        w.wind = doc["wind"] | 0;
+        w.weatherCode = doc["code"] | -1;
+        w.aqi = doc["aqi"] | -1;
+        strlcpy(w.aqiCat, doc["aqi_cat"] | "", sizeof(w.aqiCat));
+        JsonArray days = doc["days"];
+        for (int i = 0; i < 3 && i < (int)days.size(); i++) {
+            strlcpy(w.day[i], days[i]["day"] | "", sizeof(w.day[i]));
+            w.minTemp[i] = days[i]["lo"] | 0;
+            w.maxTemp[i] = days[i]["hi"] | 0;
+            w.rain[i] = days[i]["rain"] | 0;
+            w.dailyCode[i] = days[i]["code"] | -1;
         }
+        w.isValid = true;
+        if (_face && w.weatherCode <= 1) _face->onGoodWeather();
     }
-    http.end();
-    _isFetching = false;
 }
 
 const char* AppWeather::_conditionName(int code) {   // WMO weather codes

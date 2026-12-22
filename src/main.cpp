@@ -11,6 +11,7 @@
 #include "menu_system.h"
 #include "wifi_manager.h"
 #include "time_service.h"
+#include "net_fetch.h"
 
 // Apps
 #include "app_clock.h"
@@ -81,6 +82,7 @@ void setup() {
     g_display.setFlip(g_storage.getDisplayFlip());
     
     g_touch.begin();
+    NetFetch::begin();
     g_face.begin(&g_display, &g_storage);
     g_face.setEyeStyle((EyeStyle)g_storage.getEyeStyle());
     
@@ -209,11 +211,7 @@ void loop() {
     }
     
     // 2. Periodic background tasks
-    static unsigned long lastBackground = 0;
-    if (millis() - lastBackground > 60000) { // Every minute
-        appWeather.backgroundUpdate();
-        lastBackground = millis();
-    }
+    appWeather.backgroundUpdate();   // cheap: collects/starts background fetches
     
     // Auto-cycle tabs every 2 minutes (Clock -> Weather -> Info -> Server -> Face)
     static unsigned long lastAutoCycle = millis();

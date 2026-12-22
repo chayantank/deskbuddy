@@ -32,7 +32,7 @@ public:
     void render();
     void handleTouch(TouchEvent event);
     
-    // Call periodically from main to update data in background
+    // Call every loop from main: collects finished fetches and starts stale ones
     void backgroundUpdate();
 
 private:
@@ -43,12 +43,13 @@ private:
     static const int MAX_CITIES = 4;
     WeatherData _data[MAX_CITIES];
     int _city = 0;        // which city is on screen
-    bool _isFetching = false;
+    int _fetchCity = -1;  // city of the request in flight
+    int _forceCity = -1;  // refresh asked for with the check gesture
     int _viewMode = 0;    // 0 = current, 1 = forecast
 
     int _cityCount() const;
     void _cityInfo(int i, String& name, float& lat, float& lon) const;
-    void _fetchWeather(int city);
+    void _parse(WeatherData& w, const char* body);
     const uint8_t* _getIconForCode(int code);
     static const char* _conditionName(int code);
     

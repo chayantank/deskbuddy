@@ -51,9 +51,10 @@ int main(int argc, char** argv) {
     Storage st;
     g_fakeBody = slurp(argv[1]);
     AppWeather w; w.begin(&dm, &st, nullptr); w.onEnter();
+    for (int i = 0; i < 4; i++) w.backgroundUpdate();   // collect each city's answer
     for (int v = 0; v < 2; v++) { dm.beginFrame(); w.render(); shot(dm); w.handleTouch(TouchEvent::TAP); }
     g_fakeBody = slurp(argv[2]);
-    AppServer s; s.begin(&dm, &st); s.onEnter();
+    AppServer s; s.begin(&dm, &st); s.onEnter(); s.update();
     for (int v = 0; v < 2; v++) { dm.beginFrame(); s.render(); shot(dm); s.handleTouch(TouchEvent::TAP); }
     TimeService ts;
     AppClock c; c.begin(&dm, &ts, &st); c.onEnter();

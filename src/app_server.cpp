@@ -1,7 +1,7 @@
 #include "app_server.h"
 #include "config.h"
 #include <WiFi.h>
-#include <HTTPClient.h>
+#include "net_fetch.h"
 #include <ArduinoJson.h>
 
 void AppServer::begin(DisplayManager* dm, Storage* storage) {
@@ -10,32 +10,28 @@ void AppServer::begin(DisplayManager* dm, Storage* storage) {
 }
 
 void AppServer::onEnter() {
-    _fetchServerStats();
+    _lastFetchTime = 0;
+    _poll();
 }
 
 void AppServer::onExit() {
 }
 
 void AppServer::update() {
-    if (millis() - _lastFetchTime > REFRESH_INTERVAL_MS) {
-        _fetchServerStats();
-    }
+    _poll();
 }
 
 void AppServer::handleTouch(TouchEvent event) {
     if (event == TouchEvent::TAP) _page = (_page + 1) % 2;   // data refreshes itself every 3 s
 }
 
-void AppServer::_fetchServerStats() {
-    _lastFetchTime = millis();
-    if (WiFi.status() != WL_CONNECTED) return;
-    _isFetching = true;
-    _lastFailed = true;
-    HTTPClient http;
-    http.setTimeout(1500);   // LAN, ~200 bytes
-    if (http.begin(FEED_BASE "/server") && http.GET() == HTTP_CODE_OK) {
+void AppServer::_poll() {
+    bool ok; const char* body;
+    if (NetFetch::take(FetchOwner::SERVER, ok, body)) {
+        _lastFailed = true;
         JsonDocument doc;
-        if (!deserializeJson(doc, http.getStream())) {
+        if (ok) {
+        if (!deserializeJson(doc, body)) {
             _cpuTemp = doc["temp"] | 0.0f;
             _cpuUsage = doc["cpu"] | 0;
             _ramUsage = doc["ram"] | 0;
@@ -53,9 +49,13 @@ void AppServer::_fetchServerStats() {
             _hasData = true;
             _lastFailed = false;
         }
+        }
+        return;
     }
-    http.end();
-    _isFetching = false;
+    if (NetFetch::pending(FetchOwner::SERVER) || WiFi.status() != WL_CONNECTED) return;
+    if (_lastFetchTime && millis() - _lastFetchTime < REFRESH_INTERVAL_MS) return;
+    // 1.5 s: LAN, ~200 bytes
+    if (NetFetch::start(FetchOwner::SERVER, FEED_BASE "/server", 1500)) _lastFetchTime = millis();
 }
 
 void AppServer::_bar(int x, int y, int w, int pct) {
