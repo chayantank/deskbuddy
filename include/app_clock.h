@@ -6,6 +6,7 @@
 #include "display_manager.h"
 #include "time_service.h"
 #include "touch_input.h"
+#include "ui_kit.h"
 
 enum class ClockMode {
     MODE_DIGITAL,
@@ -69,6 +70,19 @@ private:
     uint8_t _pomoMin[3] = {25, 5, 15};   // from Storage, set on the settings page
     unsigned long _pomoLength(Pomo p) const { return _pomoMin[(int)p] * 60000UL; }
     void _renderPomodoro();
+
+    // Animation state
+    UI::Roll _big;                     // the big digits of the current mode
+    UI::Tween _modeDot, _chip;         // mode indicator, timer preset pill
+    int _lastSec = -1;
+    unsigned long _secAt = 0;          // millis() when the clock's second last changed
+    float _secFrac(int s);
+    int _chipX(int i) const;
+    int _binCur[6] = {}, _binPrev[6] = {};
+    unsigned long _binAt = 0;
+    unsigned long _cheerAt = 0;        // celebration when a timer / pomodoro phase ends
+    uint8_t _cheer = 0;                // 0 timer, 1 focus done, 2 break over
+    void _renderCheer();
     
     // Render modes
     void _renderDigital();

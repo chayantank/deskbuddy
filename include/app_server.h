@@ -6,6 +6,7 @@
 #include "display_manager.h"
 #include "storage.h"
 #include "touch_input.h"
+#include "ui_kit.h"
 
 class AppServer {
 public:
@@ -35,6 +36,15 @@ private:
     bool _hasData = false;
     bool _lastFailed = false;
 
-    void _bar(int x, int y, int w, int pct);
     void _poll();
+    void _pulse(int x, int y, int w);
+
+    unsigned long _enterAt = 0, _pageAt = 0, _beatAt = 0;   // animations
+    int _shownPage = -1;
+    UI::Tween _dot, _bars[2];   // CPU, RAM fills glide to each new sample
+    UI::Roll _val[2];
+    char _tmp[8];
+    static const int HIST = 20;      // CPU samples, one per refresh (the last minute)
+    uint8_t _cpuHist[HIST] = {};
+    int _histHead = 0, _histN = 0;
 };

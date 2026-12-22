@@ -51,3 +51,5 @@ inline float radians(float d) { return d * DEG_TO_RAD; }
 extern int g_fakePin;
 inline void pinMode(int, int) {}
 inline int digitalRead(int) { return g_fakePin; }
+struct FakeESP { void restart() {} };
+extern FakeESP ESP;

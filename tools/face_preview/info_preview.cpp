@@ -30,10 +30,17 @@ int main(int argc, char** argv) {
     DisplayManager dm; dm.begin();
     Storage st;
     AppWorldInfo app; app.begin(&dm, &st); app.onEnter();
+    // One row per page: as it opens, then settled; news also gliding to its next lines
     for (int p = 0; p < (int)InfoType::COUNT; p++) {
-        dm.beginFrame(); app.update(); app.render();
-        char n[32]; snprintf(n, sizeof n, "/%02d.pbm", p);
-        writePBM(std::string(argv[2]) + n, dm.display().getBuffer());
+        unsigned long base = g_fakeMillis;
+        int at[4] = {60, 160, 2600, 5200};
+        for (int f = 0; f < 4; f++) {
+            g_fakeMillis = base + at[f];
+            if (f == 3 && p >= 3 && p <= 7) g_fakeMillis = base + 4600 + 120;   // mid-glide
+            dm.beginFrame(); app.update(); app.render();
+            char n[32]; snprintf(n, sizeof n, "/%02d%d.pbm", p, f);
+            writePBM(std::string(argv[2]) + n, dm.display().getBuffer());
+        }
         app.handleTouch(TouchEvent::TAP);
     }
 }

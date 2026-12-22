@@ -9,6 +9,7 @@
 #include "display_manager.h"
 #include "storage.h"
 #include "touch_input.h"
+#include "ui_kit.h"
 
 enum class InfoType {
     GOLD,
@@ -47,6 +48,10 @@ private:
     int _headline = 0;
     int _lineOffset = 0;
     unsigned long _pageTimer = 0;
+
+    unsigned long _enterAt = 0, _pageAt = 0, _scrollAt = 0;   // animations
+    UI::Tween _dot;
+    UI::Roll _big, _idx[2];   // numbers that roll when the feed changes them
 
     bool _wantFetch = true;
     void _poll();

@@ -6,7 +6,7 @@
 #include <WiFi.h>
 #include "net_fetch.h"
 #include <ArduinoJson.h>
-#include "icons.h"
+#include "ui_kit.h"
 
 void AppWeather::begin(DisplayManager* dm, Storage* storage, FaceRenderer* face) {
     _dm = dm;
@@ -69,6 +69,8 @@ void AppWeather::_cityInfo(int i, String& name, float& lat, float& lon) const {
 }
 
 void AppWeather::onEnter() {
+    _enterAt = _pageAt = millis();
+    _shownPage = 0; _dot.snap(0);
     _viewMode = 0;
     _city = 0;
     backgroundUpdate();
@@ -114,104 +116,189 @@ void AppWeather::handleTouch(TouchEvent event) {
     }
 }
 
-void AppWeather::render() {
-    if (!_dm) return;
-    
-    if (!_data[_city].isValid) {
-        _dm->drawCenteredText(_fetchCity == _city ? "Loading..." : "No Data", 24, 1);
-        if (WiFi.status() != WL_CONNECTED) {
-            _dm->drawCenteredText("WiFi Disconnected", 40, 1);
-        } else {
-            _dm->drawCenteredText("\xFB retry", 40, 1);
+// ---------------------------------------------------------------- icons ---
+// Procedural, animated weather icons, about 18 x 18 around (cx, cy)
+
+static void cloudShape(Adafruit_SSD1306& d, int cx, int cy, int g, uint16_t c) {
+    d.fillCircle(cx - 4, cy + 1, 3 + g, c);
+    d.fillCircle(cx + 1, cy - 1, 4 + g, c);
+    d.fillCircle(cx + 5, cy + 1, 3 + g, c);
+    d.fillRect(cx - 4, cy + 1 - g, 10, 4 + 2 * g, c);
+}
+
+static void cloud(Adafruit_SSD1306& d, int cx, int cy) {   // outlined, hides what is behind it
+    cloudShape(d, cx, cy, 1, SSD1306_BLACK);
+    cloudShape(d, cx, cy, 0, SSD1306_WHITE);
+    cloudShape(d, cx, cy, -1, SSD1306_BLACK);
+}
+
+static void sun(Adafruit_SSD1306& d, int cx, int cy, int core, int r0, int r1) {
+    unsigned long t = millis();
+    float spin = t / 5200.0f * (PI / 4);   // one ray-step every 5 s: slow, never flickers
+    float breathe = sinf(t / 700.0f);
+    d.fillCircle(cx, cy, core, SSD1306_WHITE);
+    for (int i = 0; i < 8; i++) {
+        float a = spin + i * PI / 4;
+        int len = r1 + ((i & 1) ? (breathe > 0.3f ? 1 : 0) : 0);
+        d.drawLine(cx + lroundf(cosf(a) * r0), cy + lroundf(sinf(a) * r0),
+                   cx + lroundf(cosf(a) * len), cy + lroundf(sinf(a) * len), SSD1306_WHITE);
+    }
+}
+
+static int drift(unsigned long period, float amp) { return (int)lroundf(sinf(millis() * 2 * PI / period) * amp); }
+
+static void weatherIcon(Adafruit_SSD1306& d, int code, int cx, int cy) {
+    unsigned long t = millis();
+    if (code <= 0) { sun(d, cx, cy, 4, 6, 8); return; }
+    if (code <= 2) {   // partly cloudy
+        sun(d, cx - 3, cy - 3, 3, 5, 7);
+        cloud(d, cx + 2 + drift(5000, 1.2f), cy + 3);
+        return;
+    }
+    if (code == 3) {
+        cloud(d, cx + 3 + drift(6000, 1.2f), cy - 3);
+        cloud(d, cx - 2 + drift(4500, 1.2f), cy + 2);
+        return;
+    }
+    if (code <= 48) {   // fog: dashed bands sliding past each other
+        for (int r = 0; r < 4; r++) {
+            int y = cy - 6 + r * 4, sh = drift(3000 + r * 700, 2.0f) * (r & 1 ? -1 : 1);
+            for (int x = -8; x <= 8; x += 6) d.drawFastHLine(cx + x + sh + (r & 1) * 3, y, 4, SSD1306_WHITE);
         }
         return;
     }
-    
-    if (_viewMode == 0) {
-        _renderCurrent();
-    } else {
-        _renderForecast();
+    bool snow = (code >= 71 && code <= 77) || code == 85 || code == 86;
+    bool storm = code >= 95;
+    for (int i = 0; i < 3; i++) {   // falling drops or flakes, each on its own phase
+        unsigned long per = snow ? 1800 : 650;
+        float p = ((t + i * per / 3 + i * 97) % per) / (float)per;
+        int x = cx - 5 + i * 5, y = cy + 3 + (int)(p * 5);
+        if (snow) { x += drift(1400 + i * 300, 1.5f); d.drawPixel(x, y, SSD1306_WHITE); d.drawPixel(x - 1, y, SSD1306_WHITE);
+                    d.drawPixel(x + 1, y, SSD1306_WHITE); d.drawPixel(x, y - 1, SSD1306_WHITE); d.drawPixel(x, y + 1, SSD1306_WHITE); }
+        else d.drawLine(x, y, x - 1, y + 2, SSD1306_WHITE);
     }
-    
-    // Page dots: two per city (now, forecast)
-    Adafruit_SSD1306& d = _dm->display();
-    int pages = _cityCount() * 2, page = _city * 2 + _viewMode;
-    int x0 = SCREEN_W / 2 - (pages - 1) * 3;
-    for (int i = 0; i < pages; i++) {
-        if (i == page) d.fillRect(x0 + i * 6 - 1, 61, 3, 3, SSD1306_WHITE);
-        else d.drawPixel(x0 + i * 6, 62, SSD1306_WHITE);
+    cloud(d, cx + drift(5000, 1.0f), cy - 3);
+    if (storm) {   // a double flash every few seconds
+        unsigned long f = t % 3200;
+        if (f < 90 || (f > 200 && f < 260)) {
+            d.drawLine(cx + 1, cy - 1, cx - 2, cy + 4, SSD1306_WHITE);
+            d.drawLine(cx - 2, cy + 4, cx + 1, cy + 4, SSD1306_WHITE);
+            d.drawLine(cx + 1, cy + 4, cx - 2, cy + 9, SSD1306_WHITE);
+        }
     }
 }
 
-void AppWeather::_renderCurrent() {
-    Adafruit_SSD1306& d = _dm->display();
-    d.setTextSize(1);
-    const WeatherData& w = _data[_city];
-    String header; float lat, lon;
-    _cityInfo(_city, header, lat, lon);
-    if (header.length() == 0) header = "WEATHER";
-    header.toUpperCase();
-    d.setCursor(0, 1);
-    d.print(header.substring(0, 21));
-    d.drawFastHLine(0, 10, SCREEN_W, SSD1306_WHITE);
+// --------------------------------------------------------------- render ---
 
-    d.drawBitmap(2, 15, _getIconForCode(w.weatherCode), 16, 16, SSD1306_WHITE);
+void AppWeather::render() {
+    if (!_dm) return;
+    Adafruit_SSD1306& d = _dm->display();
+    String name; float lat, lon;
+    _cityInfo(_city, name, lat, lon);
+    if (!name.length()) name = "WEATHER";
+    name.toUpperCase();
+    int pages = _cityCount() * 2, page = _city * 2 + _viewMode;
+    if (page != _shownPage) { _shownPage = page; _pageAt = millis(); _dot.set(page); }
+
+    if (!_data[_city].isValid) {
+        UI::header(_dm, name.substring(0, 12).c_str(), nullptr, _enterAt);
+        if (WiFi.status() != WL_CONNECTED) {
+            weatherIcon(d, 3, 64, 30);
+            _dm->drawCenteredText("WiFi disconnected", 46, 1);
+        } else if (_fetchCity == _city || NetFetch::pending(FetchOwner::WEATHER)) {
+            UI::loader(d, 64, 30);
+            _dm->drawCenteredText("asking the sky", 44, 1);
+        } else {
+            _dm->drawCenteredText("No data", 26, 1);
+            _dm->drawCenteredText("\xFB retry", 40, 1);
+        }
+        UI::pageDots(d, pages, _dot.get());
+        return;
+    }
+
+    if (_viewMode == 0) _renderCurrent(name.substring(0, 12).c_str());
+    else _renderForecast(name.substring(0, 12).c_str());
+    UI::pageDots(d, pages, _dot.get());
+}
+
+void AppWeather::_renderCurrent(const char* name) {
+    Adafruit_SSD1306& d = _dm->display();
+    const WeatherData& w = _data[_city];
+    unsigned long t0 = _pageAt;
+    char buf[24];
+
+    int y = 14 + UI::rise(t0, 0);
+    weatherIcon(d, w.weatherCode, 11, y + 9);
+    snprintf(buf, sizeof(buf), "%d", w.temp);
+    _temp.set(buf);
+    _temp.draw(d, 24, y + 1, 2, w.temp >= atoi(_temp.prev));
     d.setTextSize(2);
-    d.setCursor(24, 15);
-    d.print(w.temp);
+    d.setCursor(24 + _temp.width(2), y + 1);
     d.print((char)248);   // degree sign (code page 437)
     d.setTextSize(1);
 
-    char buf[24];
+    y = 14 + UI::rise(t0, 1);
     snprintf(buf, sizeof(buf), "feels %d%c", w.feels, (char)248);
-    d.setCursor(SCREEN_W - _dm->iconTextWidth(buf), 14);
-    d.print(buf);
+    UI::textRight(d, SCREEN_W, y, buf);
     snprintf(buf, sizeof(buf), "hum %d%%", w.hum);
-    d.setCursor(SCREEN_W - _dm->iconTextWidth(buf), 24);
-    d.print(buf);
+    UI::textRight(d, SCREEN_W, y + 10, buf);
 
-    d.setCursor(0, 35);
+    y = 35 + UI::rise(t0, 2);
+    d.setCursor(0, y);
     d.print(_conditionName(w.weatherCode));
     snprintf(buf, sizeof(buf), "%dkm/h", w.wind);
-    d.setCursor(SCREEN_W - _dm->iconTextWidth(buf), 35);
-    d.print(buf);
+    UI::textRight(d, SCREEN_W, y, buf);
 
-    if (w.aqi >= 0) {   // India AQI; inverted when Poor or worse so it stands out
+    if (w.aqi >= 0) {   // India AQI; inverted pill when Poor or worse, its edge breathing slowly
+        y = 46 + UI::rise(t0, 3);
         snprintf(buf, sizeof(buf), "AQI %d %s", w.aqi, w.aqiCat);
         bool bad = w.aqi > 200;
-        if (bad) d.fillRoundRect(0, 45, SCREEN_W, 11, 2, SSD1306_WHITE);
-        _dm->printIconText((SCREEN_W - _dm->iconTextWidth(buf)) / 2, 47, buf, bad ? SSD1306_BLACK : SSD1306_WHITE);
+        int tw = _dm->iconTextWidth(buf), px = (SCREEN_W - tw) / 2;
+        if (bad) {
+            d.fillRoundRect(px - 5, y - 1, tw + 9, 11, 3, SSD1306_WHITE);
+            if (sinf(millis() / 900.0f) > 0) d.drawRoundRect(px - 7, y - 2, tw + 13, 13, 4, SSD1306_WHITE);
+        } else {
+            // a little scale: where today sits on the 0-500 CPCB range
+            d.drawFastHLine(4, y + 10, SCREEN_W - 8, SSD1306_WHITE);
+            int mx = 4 + constrain(w.aqi, 0, 500) * (SCREEN_W - 8) / 500;
+            d.fillTriangle(mx - 2, y + 12, mx + 2, y + 12, mx, y + 10, SSD1306_WHITE);
+        }
+        _dm->printIconText(px, y + 1, buf, bad ? SSD1306_BLACK : SSD1306_WHITE);
     }
+    UI::header(_dm, name, "NOW", _enterAt);
 }
 
-void AppWeather::_renderForecast() {
+void AppWeather::_renderForecast(const char* name) {
     Adafruit_SSD1306& d = _dm->display();
-    d.setTextSize(1);
-    d.setCursor(0, 1);
     const WeatherData& w = _data[_city];
-    String name; float lat, lon;
-    _cityInfo(_city, name, lat, lon);
-    name.toUpperCase();
-    d.print(name.substring(0, 12));
-    d.setCursor(SCREEN_W - 48, 1);
-    d.print("3-DAY");
-    d.drawFastHLine(0, 10, SCREEN_W, SSD1306_WHITE);
-
     for (int i = 0; i < 3; i++) {
         int cx = 21 + i * 43;   // column centre
+        int y = UI::rise(_pageAt, i, 10);
         char buf[12];
-        d.setCursor(cx - _dm->iconTextWidth(w.day[i]) / 2, 13);
-        d.print(w.day[i]);
-        d.drawBitmap(cx - 8, 22, _getIconForCode(w.dailyCode[i]), 16, 16, SSD1306_WHITE);
-        snprintf(buf, sizeof(buf), "%d/%d", w.minTemp[i], w.maxTemp[i]);
-        d.setCursor(cx - _dm->iconTextWidth(buf) / 2, 40);
+        int tw = _dm->iconTextWidth(w.day[i]);
+        if (i == 0) {   // today in a pill
+            d.fillRoundRect(cx - tw / 2 - 3, 13 + y, tw + 5, 10, 3, SSD1306_WHITE);
+            _dm->printIconText(cx - tw / 2, 14 + y, w.day[i], SSD1306_BLACK);
+        } else {
+            _dm->printIconText(cx - tw / 2, 14 + y, w.day[i]);
+        }
+        weatherIcon(d, w.dailyCode[i], cx, 33 + y);
+        snprintf(buf, sizeof(buf), "%d/%d%c", w.minTemp[i], w.maxTemp[i], (char)248);
+        d.setCursor(cx - _dm->iconTextWidth(buf) / 2, 44 + y);
         d.print(buf);
-        if (w.rain[i] >= 20) {
+        if (w.rain[i] >= 20) {   // drop + chance of rain
             snprintf(buf, sizeof(buf), "%d%%", w.rain[i]);
-            d.setCursor(cx - _dm->iconTextWidth(buf) / 2, 49);
+            int x = cx - (_dm->iconTextWidth(buf) + 5) / 2;
+            d.drawPixel(x + 1, 52 + y, SSD1306_WHITE);
+            d.fillRect(x, 53 + y, 3, 3, SSD1306_WHITE);
+            d.drawPixel(x, 55 + y, SSD1306_BLACK);
+            d.drawPixel(x + 2, 55 + y, SSD1306_BLACK);
+            d.setCursor(x + 5, 51 + y);
             d.print(buf);
         }
+        if (i) for (int yy = 14; yy < 58; yy += 3) d.drawPixel(cx - 22, yy, SSD1306_WHITE);
     }
+    UI::header(_dm, name, "3-DAY", _enterAt);
 }
 
 void AppWeather::_parse(WeatherData& w, const char* body) {
@@ -248,19 +335,4 @@ const char* AppWeather::_conditionName(int code) {   // WMO weather codes
     if (code <= 82) return "Showers";
     if (code <= 86) return "Snow showers";
     return "Thunderstorm";
-}
-
-const uint8_t* AppWeather::_getIconForCode(int code) {
-    // WMO Weather interpretation codes
-    if (code == 0) return weather_sun_16; // Clear
-    if (code == 1 || code == 2) return weather_partcloud_16; // Partly cloudy
-    if (code == 3) return weather_cloud_16; // Overcast
-    if (code >= 45 && code <= 48) return weather_fog_16; // Fog
-    if (code >= 51 && code <= 67) return weather_rain_16; // Drizzle/Rain
-    if (code >= 71 && code <= 77) return weather_snow_16; // Snow
-    if (code >= 80 && code <= 82) return weather_rain_16; // Showers
-    if (code >= 85 && code <= 86) return weather_snow_16; // Snow showers
-    if (code >= 95) return weather_storm_16; // Thunderstorm
-    
-    return weather_sun_16; // Default
 }
