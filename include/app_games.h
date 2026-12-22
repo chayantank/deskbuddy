@@ -43,8 +43,14 @@ private:
     
     GameID _selectedGame = GameID::NONE;
     int _menuIndex = 0;
-    float _smoothScrollOffset = 0.0f;
-    
+    // Carousel spring: _pos chases _target (never wraps, so tapping always slides the same way)
+    float _pos = 0, _vel = 0;
+    int _target = 0;
+    unsigned long _launchAt = 0;   // card zooms open before the game starts
+    unsigned long _enterAt = 0;
+    int32_t _best[4] = {0, 0, 0, 9999};
+    bool _pressInPlay = false;     // the finger that ended a run must not also retry on release
+
     // Game instances (dynamically allocated to save RAM)
     GameDino* _dino = nullptr;
     GameFlappy* _flappy = nullptr;
@@ -52,6 +58,10 @@ private:
     GameReaction* _reaction = nullptr;
     
     void _renderMenu();
+    void _drawCard(int game, int x, bool selected, unsigned long t);
+    void _drawPreview(int game, int px, int py, unsigned long t);
+    void _loadBest();
+    bool _playing() const;
     void _startGame(GameID id);
     void _exitCurrentGame();
 };
