@@ -25,20 +25,29 @@ if [ -f out/feed.json ]; then
   c++ -std=c++17 -O1 -w -DARDUINO=100 -DARDUINOJSON_ENABLE_ARDUINO_STRING=0 -DARDUINOJSON_ENABLE_ARDUINO_STREAM=0 \
       -DARDUINOJSON_ENABLE_ARDUINO_PRINT=0 -DARDUINOJSON_ENABLE_PROGMEM=0 -DARDUINOJSON_ENABLE_STD_STREAM=1 \
       -Ishim -I$P/include -I"$L/Adafruit GFX Library" -I$L/ArduinoJson/src -o out/info_preview info_preview.cpp net_fetch_shim.cpp \
-      $P/src/app_world_info.cpp $P/src/display_manager.cpp "$L/Adafruit GFX Library/Adafruit_GFX.cpp"
-  mkdir -p out/info && out/info_preview out/feed.json out/info
-  magick montage out/info/*.pbm -tile 3x -geometry 384x192+4+4 -filter point -background '#444' out/info.png && magick out/info.png -negate out/info.png
+      $P/src/app_world_info.cpp $P/src/ui_kit.cpp $P/src/display_manager.cpp "$L/Adafruit GFX Library/Adafruit_GFX.cpp"
+  mkdir -p out/info && rm -f out/info/*.pbm && out/info_preview out/feed.json out/info
+  magick montage out/info/*.pbm -tile 4x -geometry 256x128+4+4 -filter point -background '#444' out/info.png && magick out/info.png -negate out/info.png
   echo "out/info.png"
 fi
+# Settings list (no data needed)
+G="$P/.pio/libdeps/esp32c3/Adafruit GFX Library"
+c++ -std=c++17 -O1 -w -DARDUINO=100 -Ishim -I$P/include -I"$G" -o out/settings_preview settings_preview.cpp \
+    $P/src/app_settings.cpp $P/src/ui_kit.cpp $P/src/face_renderer.cpp $P/src/display_manager.cpp "$G/Adafruit_GFX.cpp"
+mkdir -p out/settings && rm -f out/settings/*.pbm && out/settings_preview out/settings
+magick montage out/settings/*.pbm -tile 3x -geometry 256x128+4+4 -filter point -background '#444' out/settings.png && magick out/settings.png -negate out/settings.png
+echo "out/settings.png"
 # Weather / Server / Clock screens, from saved Pi responses:
 #   curl "http://<pi>:8450/weather?lat=28.61&lon=77.21" > out/weather.json; curl http://<pi>:8450/server > out/server.json
 if [ -f out/weather.json ] && [ -f out/server.json ]; then
   c++ -std=c++17 -O1 -w -DARDUINO=100 -DARDUINOJSON_ENABLE_ARDUINO_STRING=0 -DARDUINOJSON_ENABLE_ARDUINO_STREAM=0 \
       -DARDUINOJSON_ENABLE_ARDUINO_PRINT=0 -DARDUINOJSON_ENABLE_PROGMEM=0 -DARDUINOJSON_ENABLE_STD_STREAM=1 \
       -Ishim -I$P/include -I"$L/Adafruit GFX Library" -I$L/ArduinoJson/src -o out/screens_preview screens_preview.cpp net_fetch_shim.cpp \
-      $P/src/app_weather.cpp $P/src/app_server.cpp $P/src/app_clock.cpp $P/src/face_renderer.cpp $P/src/display_manager.cpp \
+      $P/src/app_weather.cpp $P/src/app_server.cpp $P/src/app_clock.cpp $P/src/ui_kit.cpp $P/src/face_renderer.cpp $P/src/display_manager.cpp \
       "$L/Adafruit GFX Library/Adafruit_GFX.cpp"
   mkdir -p out/screens && rm -f out/screens/*.pbm && out/screens_preview out/weather.json out/server.json out/screens
-  magick montage out/screens/*.pbm -tile 3x -geometry 384x192+4+4 -filter point -background '#444' out/screens.png && magick out/screens.png -negate out/screens.png
-  echo "out/screens.png"
+  for t in w:weather s:server c:clock; do   # one sheet per app, 2x so single pixels stay visible
+    magick montage out/screens/${t%%:*}*.pbm -tile 4x -geometry 256x128+4+4 -filter point -background '#444' out/${t#*:}.png && magick out/${t#*:}.png -negate out/${t#*:}.png
+  done
+  echo "out/weather.png out/server.png out/clock.png"
 fi
