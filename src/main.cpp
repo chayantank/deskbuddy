@@ -194,6 +194,7 @@ void loop() {
     
     // Auto-cycle tabs every 2 minutes (Clock -> Weather -> Info -> Server -> Face)
     static unsigned long lastAutoCycle = millis();
+    static unsigned long lastTouch = millis();
     // Opt-in (Settings > Auto Tabs); never leaves a running stopwatch or timer
     if (millis() - lastAutoCycle > 120000UL) {
         lastAutoCycle = millis();
@@ -254,6 +255,7 @@ void loop() {
     for (uint8_t i = 0; i < pendingN; i++) {
         TouchEvent ev = pending[i];
         lastAutoCycle = millis();   // any touch resets auto-cycle
+        lastTouch = millis();
 
         if (g_alarmUntil && ev == TouchEvent::PRESS) { g_alarmUntil = 0; alarmTouch = true; continue; }
         if (alarmTouch) { if (ev != TouchEvent::HOLD) alarmTouch = false; continue; }
@@ -350,6 +352,24 @@ void loop() {
         }
     }
     
+    // New owners: until the menu has been opened once, the face shows how to get there
+    static bool menuSeen = g_storage.loadBool(NVS_KEY_MENU_SEEN, false);
+    if (!menuSeen && g_menu.isActive()) { menuSeen = true; g_storage.saveBool(NVS_KEY_MENU_SEEN, true); }
+    if (!menuSeen && g_currentApp == AppID::FACE && !g_menu.isActive() && !g_touch.isTouching() &&
+        millis() > 6000 && (millis() / 1000) % 12 < 4) {
+        Adafruit_SSD1306& d = g_display.display();
+        int w = g_display.iconTextWidth("hold \xFB menu") + 8;
+        d.fillRoundRect((SCREEN_W - w) / 2, 54, w, 10, 3, SSD1306_BLACK);
+        g_display.drawCenteredText("hold \xFB menu", 55, 1);
+    }
+
+    // Back to the face after a while untouched; the Clock may stay up as a desk clock
+    if (millis() - lastTouch > IDLE_RETURN_MS && !g_menu.isActive() && !g_alarmUntil &&
+        g_currentApp != AppID::FACE && g_currentApp != AppID::CLOCK && !g_storage.getAutoCycle() &&
+        !(g_currentApp == AppID::GAMES && appGames.inGame())) {
+        switchApp(AppID::FACE);
+    }
+
     drawHoldRing();
 
     // (display.show() is called by endFrame() on the next loop iteration)

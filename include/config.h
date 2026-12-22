@@ -21,6 +21,7 @@
 #define TOUCH_LONG_PRESS_MS     500     // let go after this = select (check icon)
 #define TOUCH_HOLD_MS           1500    // let go after this = back (arrow icon)
 #define TOUCH_CANCEL_MS         4000    // let go after this = nothing (cross icon)
+#define IDLE_RETURN_MS          120000UL  // untouched this long: back to the face (not from Clock or a running game)
 
 // --- WiFi AP (Captive Portal) ---
 #define AP_SSID         "DeskBuddy-Setup"
@@ -96,6 +97,7 @@
 #define NVS_KEY_STACK_HISCORE   "stack_hi"
 #define NVS_KEY_REACT_BEST      "react_best"
 #define NVS_KEY_CONFIGURED      "configured"
+#define NVS_KEY_MENU_SEEN       "menu_seen"  // hide the face's "hold for menu" hint once used
 #define NVS_KEY_CITIES          "cities"     // "Name,lat,lon;Name,lat,lon" from the settings page
 #define NVS_KEY_POMO            "pomo"       // focus/short/long minutes packed as f | s<<8 | l<<16
 

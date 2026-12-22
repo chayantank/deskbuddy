@@ -95,7 +95,9 @@ void AppClock::handleTouch(TouchEvent event) {
     unsigned long preset = _tmrPresets[_tmrPresetIdx] * 60000UL;
     bool tmrIdle = !_tmrRunning && _tmrRemaining == preset;
     if (event == TouchEvent::TAP) {
-        if (_mode == ClockMode::MODE_TIMER && tmrIdle && _tmrPresetIdx < TMR_PRESETS - 1) {
+        if (_mode == ClockMode::MODE_POMODORO && !_pomoRunning && _pomoLeft != _pomoLength(_pomoPhase)) {
+            _pomoPhase = Pomo::FOCUS; _pomoRound = 1; _pomoLeft = _pomoLength(Pomo::FOCUS);   // reset the session
+        } else if (_mode == ClockMode::MODE_TIMER && tmrIdle && _tmrPresetIdx < TMR_PRESETS - 1) {
             _tmrPresetIdx++;
             _tmrRemaining = _tmrPresets[_tmrPresetIdx] * 60000UL;
             _chip.set(_chipX(_tmrPresetIdx));
@@ -427,7 +429,8 @@ void AppClock::_renderPomodoro() {
         d.fillCircle(hx, by + 3, r, SSD1306_WHITE);
     }
     bool fresh = _pomoLeft == _pomoLength(_pomoPhase);
-    snprintf(buf, sizeof(buf), "%s  today %d", _pomoRunning ? "\xFB pause" : fresh ? "\xFB start" : "\xFB resume", _pomoToday);
+    if (!_pomoRunning && !fresh) snprintf(buf, sizeof(buf), "\xFB resume  tap reset");
+    else snprintf(buf, sizeof(buf), "%s  today %d", _pomoRunning ? "\xFB pause" : "\xFB start", _pomoToday);
     _dm->drawCenteredText(buf, 54, 1);
 
     UI::header(_dm, title, nullptr, _modeShownAt, 36);
