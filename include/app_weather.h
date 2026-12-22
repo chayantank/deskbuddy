@@ -7,6 +7,7 @@
 #include "storage.h"
 #include "face_renderer.h"
 #include "touch_input.h"
+#include "ui_kit.h"
 
 // Filled from the Pi feed's /weather (Open-Meteo + India CPCB AQI), see server/feed.py
 struct WeatherData {
@@ -34,8 +35,8 @@ public:
     
     // Call every loop from main: collects finished fetches and starts stale ones
     void backgroundUpdate();
-    void reloadCities();
-    String cityList() const;   // the cities in use, in the NVS_KEY_CITIES format   // after the settings page changed the city list
+    void reloadCities();       // after the settings page changed the city list
+    String cityList() const;   // the cities in use, in the NVS_KEY_CITIES format
 
 private:
     DisplayManager* _dm = nullptr;
@@ -55,9 +56,12 @@ private:
     int _cityCount() const { return _nCities; }
     void _cityInfo(int i, String& name, float& lat, float& lon) const;
     void _parse(WeatherData& w, const char* body);
-    const uint8_t* _getIconForCode(int code);
     static const char* _conditionName(int code);
-    
-    void _renderCurrent();
-    void _renderForecast();
+
+    unsigned long _enterAt = 0, _pageAt = 0;   // entrance animations
+    int _shownPage = -1;
+    UI::Tween _dot;
+    UI::Roll _temp;
+    void _renderCurrent(const char* name);
+    void _renderForecast(const char* name);
 };
