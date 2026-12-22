@@ -18,8 +18,17 @@ magick montage $(for st in 1 2 3; do for e in 00 01 06 07 02; do echo style$st/$
     -tile 5x -geometry 256x128+4+4 -filter point -background '#444' styles.png && magick styles.png -negate styles.png
 magick -delay 3.33 anim/*.pbm -negate -scale 300% -layers Optimize anim.gif
 echo "out/sheet.png out/anim.gif"
-# India Info pages, rendered from a saved feed (fetch one with: curl http://<pi>:8450/feed > out/feed.json)
 cd ..
+# Menu, boot logo, hold icons, transitions
+c++ -std=c++17 -O1 -w -DARDUINO=100 -Ishim -I$P/include -I"$L" -o out/menu_preview menu_preview.cpp \
+    $P/src/menu_system.cpp $P/src/display_manager.cpp "$L/Adafruit_GFX.cpp"
+rm -rf out/ui && mkdir -p out/ui && out/menu_preview out/ui
+for s in boot menu hold trans; do
+  magick montage out/ui/$s/*.pbm -tile 4x -geometry 256x128+4+4 -filter point -background '#444' out/$s.png && magick out/$s.png -negate out/$s.png
+done
+magick -delay 3.33 out/ui/anim/*.pbm -negate -scale 300% -layers Optimize out/ui.gif
+echo "out/boot.png out/menu.png out/hold.png out/trans.png out/ui.gif"
+# India Info pages, rendered from a saved feed (fetch one with: curl http://<pi>:8450/feed > out/feed.json)
 if [ -f out/feed.json ]; then
   L=$P/.pio/libdeps/esp32c3
   c++ -std=c++17 -O1 -w -DARDUINO=100 -DARDUINOJSON_ENABLE_ARDUINO_STRING=0 -DARDUINOJSON_ENABLE_ARDUINO_STREAM=0 \
