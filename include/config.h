@@ -96,6 +96,8 @@
 #define NVS_KEY_STACK_HISCORE   "stack_hi"
 #define NVS_KEY_REACT_BEST      "react_best"
 #define NVS_KEY_CONFIGURED      "configured"
+#define NVS_KEY_CITIES          "cities"     // "Name,lat,lon;Name,lat,lon" from the settings page
+#define NVS_KEY_POMO            "pomo"       // focus/short/long minutes packed as f | s<<8 | l<<16
 
 // --- Firmware Info ---
 #define FW_NAME         "DeskBuddy"

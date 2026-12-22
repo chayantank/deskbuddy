@@ -34,6 +34,8 @@ public:
     
     // Call every loop from main: collects finished fetches and starts stale ones
     void backgroundUpdate();
+    void reloadCities();
+    String cityList() const;   // the cities in use, in the NVS_KEY_CITIES format   // after the settings page changed the city list
 
 private:
     DisplayManager* _dm = nullptr;
@@ -47,7 +49,10 @@ private:
     int _forceCity = -1;  // refresh asked for with the check gesture
     int _viewMode = 0;    // 0 = current, 1 = forecast
 
-    int _cityCount() const;
+    int _nCities = 0;
+    char _cityName[MAX_CITIES][16] = {};
+    float _cityLat[MAX_CITIES] = {}, _cityLon[MAX_CITIES] = {};
+    int _cityCount() const { return _nCities; }
     void _cityInfo(int i, String& name, float& lat, float& lon) const;
     void _parse(WeatherData& w, const char* body);
     const uint8_t* _getIconForCode(int code);

@@ -6,11 +6,18 @@
 #include "icons.h"
 #include <math.h>
 
+void AppClock::reloadSettings() {
+    bool fresh = _pomoLeft == _pomoLength(_pomoPhase) && !_pomoRunning;
+    for (int i = 0; i < 3; i++) _pomoMin[i] = _storage ? _storage->getPomoMin(i) : _pomoMin[i];
+    if (fresh) _pomoLeft = _pomoLength(_pomoPhase);   // a session in progress keeps its time
+}
+
 void AppClock::begin(DisplayManager* dm, TimeService* timeSvc, Storage* storage) {
     _dm = dm;
     _time = timeSvc;
     _storage = storage;
     _tmrRemaining = _tmrPresets[0] * 60000UL;
+    reloadSettings();
 }
 
 void AppClock::onEnter() {
@@ -361,7 +368,7 @@ void AppClock::_renderPomodoro() {
     d.print(buf);
     d.setTextSize(1);
 
-    float pct = 1.0f - (float)_pomoLeft / _pomoLength(_pomoPhase);
+    float pct = max(0.0f, 1.0f - (float)_pomoLeft / _pomoLength(_pomoPhase));   // lengths can shrink mid-session
     _dm->drawProgressBar(4, 43, SCREEN_W - 8, 4, (uint8_t)(pct * 100));
     bool fresh = _pomoLeft == _pomoLength(_pomoPhase);
     snprintf(buf, sizeof(buf), "%s  today %d", _pomoRunning ? "\xFB pause" : fresh ? "\xFB start" : "\xFB resume", _pomoToday);

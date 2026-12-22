@@ -12,6 +12,7 @@
 #include "wifi_manager.h"
 #include "time_service.h"
 #include "net_fetch.h"
+#include "web_settings.h"
 
 // Apps
 #include "app_clock.h"
@@ -52,6 +53,7 @@ static void otaScreen(const char* msg, int pct) {
 
 static void otaBegin() {
     ArduinoOTA.setHostname("deskbuddy");
+    ArduinoOTA.setMdnsEnabled(false);   // WebSettings already runs mDNS as deskbuddy.local
     ArduinoOTA.setPassword(OTA_PASSWORD);
     ArduinoOTA.onStart([]() { otaScreen("UPDATING", 0); });
     ArduinoOTA.onProgress([](unsigned int done, unsigned int total) {
@@ -238,14 +240,21 @@ void loop() {
     if (g_wifi.isConnected() != wasOnline) {
         wasOnline = g_wifi.isConnected();
         if (wasOnline) g_face.onWifiConnect();
+        static bool netUp = false;
+        if (wasOnline && !netUp) {
+            netUp = true;
+            WebSettings::begin();
 #ifdef OTA_PASSWORD
-        static bool otaUp = false;
-        if (wasOnline && !otaUp) { otaBegin(); otaUp = true; }
+            otaBegin();
+#endif
+        }
+    }
+    if (wasOnline) {
+        WebSettings::handle();
+#ifdef OTA_PASSWORD
+        ArduinoOTA.handle();
 #endif
     }
-#ifdef OTA_PASSWORD
-    if (wasOnline) ArduinoOTA.handle();
-#endif
 
     // 3. Read touch every pass (not once per frame) so games and taps feel instant
     static TouchEvent pending[4];

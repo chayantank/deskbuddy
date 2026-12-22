@@ -222,3 +222,15 @@ void Storage::setReactionBest(int32_t ms) {
 void Storage::eraseAll() {
     prefs.clear();
 }
+
+String Storage::getCities() { return loadString(NVS_KEY_CITIES, ""); }
+void Storage::setCities(const String& list) { saveString(NVS_KEY_CITIES, list); }
+
+uint8_t Storage::getPomoMin(int phase) {
+    static const uint8_t DEF[3] = {25, 5, 15};
+    uint8_t m = (loadInt(NVS_KEY_POMO, 0) >> (phase * 8)) & 0xFF;
+    return m ? m : DEF[phase];
+}
+void Storage::setPomoMin(uint8_t focus, uint8_t shortBreak, uint8_t longBreak) {
+    saveInt(NVS_KEY_POMO, focus | (shortBreak << 8) | ((int32_t)longBreak << 16));
+}

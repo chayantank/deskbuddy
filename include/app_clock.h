@@ -19,6 +19,7 @@ enum class ClockMode {
 
 class AppClock {
 public:
+    void reloadSettings();   // after the settings page changed the Pomodoro lengths
     void begin(DisplayManager* dm, TimeService* timeSvc, Storage* storage);
     
     void onEnter();
@@ -65,7 +66,8 @@ private:
     bool _pomoRunning = false;
     unsigned long _pomoEnd = 0;        // millis() when the running phase ends
     unsigned long _pomoLeft = 25 * 60000UL;
-    static unsigned long _pomoLength(Pomo p) { return (p == Pomo::FOCUS ? 25 : p == Pomo::SHORT_BREAK ? 5 : 15) * 60000UL; }
+    uint8_t _pomoMin[3] = {25, 5, 15};   // from Storage, set on the settings page
+    unsigned long _pomoLength(Pomo p) const { return _pomoMin[(int)p] * 60000UL; }
     void _renderPomodoro();
     
     // Render modes

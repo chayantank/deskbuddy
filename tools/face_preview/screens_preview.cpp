@@ -17,6 +17,8 @@ void (*g_onDisplay)(const uint8_t*) = nullptr;
 
 // The apps include the real storage.h; only the getters they call are defined here
 String Storage::getCityName() { return String("New Delhi"); }
+String Storage::getCities() { return String(""); }
+uint8_t Storage::getPomoMin(int p) { static const uint8_t D[3] = {25, 5, 15}; return D[p]; }
 float Storage::getLatitude() { return 28.61f; }
 float Storage::getLongitude() { return 77.21f; }
 static uint8_t s_clockMode = 0;

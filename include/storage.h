@@ -56,6 +56,11 @@ public:
     void setAutoCycle(bool on);
     uint8_t getClockMode();
     void setClockMode(uint8_t mode);
+    String getCities();
+    void setCities(const String& list);
+    // Pomodoro minutes: 0 focus, 1 short break, 2 long break
+    uint8_t getPomoMin(int phase);
+    void setPomoMin(uint8_t focus, uint8_t shortBreak, uint8_t longBreak);
     uint8_t getEyeStyle();
     void setEyeStyle(uint8_t style);
     

@@ -74,6 +74,14 @@ This project is built using **PlatformIO**.
    pio run -t upload
    ```
 
+### Settings from your phone
+
+Once the buddy is on Wi-Fi, open **http://deskbuddy.local** (or its IP, shown in Settings > IP) on a phone
+on the same network. Brightness, 12/24 h, screen flip, auto tabs, eye style, sleep time, Pomodoro lengths and
+up to 4 weather cities (type a name, pick the match) apply right away and are saved on the device. The
+"Show" button puts any expression on the buddy. Resets stay on the device's own menu. The page has no
+login: anyone on your Wi-Fi can change these settings.
+
 ### Updates over Wi-Fi
 
 After the first USB flash, updates can go over Wi-Fi. Add to `include/local_config.h` (git-ignored):

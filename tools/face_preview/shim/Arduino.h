@@ -34,6 +34,9 @@ struct String : std::string {
     String substring(size_t a, size_t b = npos) const { return String(substr(a, b == npos ? npos : b - a)); }
     String(float v, int dec) { char b[32]; snprintf(b, sizeof b, "%.*f", dec, v); assign(b); }
     void toUpperCase() { for (auto& c : *this) c = toupper(c); }
+    int indexOf(char c, size_t from = 0) const { size_t i = find(c, from); return i == npos ? -1 : (int)i; }
+    int lastIndexOf(char c) const { size_t i = rfind(c); return i == npos ? -1 : (int)i; }
+    float toFloat() const { return (float)atof(c_str()); }
     const char* c_str() const { return std::string::c_str(); }
 };
 inline String operator+(const String& a, const char* b) { return String(static_cast<const std::string&>(a) + b); }

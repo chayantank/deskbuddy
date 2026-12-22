@@ -12,6 +12,7 @@ void AppWeather::begin(DisplayManager* dm, Storage* storage, FaceRenderer* face)
     _dm = dm;
     _storage = storage;
     _face = face;
+    reloadCities();
 }
 
 struct WeatherCity { const char* name; float lat, lon; };
@@ -23,13 +24,48 @@ static const WeatherCity* CITIES = nullptr;
 static const int NUM_CITIES = 0;
 #endif
 
-int AppWeather::_cityCount() const { return NUM_CITIES ? min(NUM_CITIES, MAX_CITIES) : 1; }
+// Cities: the settings page list, else WEATHER_CITIES from local_config.h, else the portal city
+void AppWeather::reloadCities() {
+    _nCities = 0;
+    String list = _storage ? _storage->getCities() : String("");
+    int from = 0;
+    while (list.length() && from < (int)list.length() && _nCities < MAX_CITIES) {
+        int end = list.indexOf(';', from); if (end < 0) end = list.length();
+        String item = list.substring(from, end);
+        int c1 = item.indexOf(','), c2 = item.lastIndexOf(',');
+        if (c1 > 0 && c2 > c1) {
+            strlcpy(_cityName[_nCities], item.substring(0, c1).c_str(), sizeof(_cityName[0]));
+            _cityLat[_nCities] = item.substring(c1 + 1, c2).toFloat();
+            _cityLon[_nCities] = item.substring(c2 + 1).toFloat();
+            _nCities++;
+        }
+        from = end + 1;
+    }
+    if (!_nCities) {
+        for (int i = 0; i < NUM_CITIES && i < MAX_CITIES; i++) {
+            strlcpy(_cityName[i], CITIES[i].name, sizeof(_cityName[0]));
+            _cityLat[i] = CITIES[i].lat; _cityLon[i] = CITIES[i].lon;
+        }
+        _nCities = min(NUM_CITIES, MAX_CITIES);
+    }
+    if (!_nCities && _storage) {
+        strlcpy(_cityName[0], _storage->getCityName().c_str(), sizeof(_cityName[0]));
+        _cityLat[0] = _storage->getLatitude(); _cityLon[0] = _storage->getLongitude();
+        _nCities = 1;
+    }
+    for (int i = 0; i < MAX_CITIES; i++) _data[i] = WeatherData();
+    _city = 0; _viewMode = 0; _fetchCity = -1; _forceCity = -1;
+}
+
+String AppWeather::cityList() const {
+    String out;
+    for (int i = 0; i < _nCities; i++)
+        out += String(i ? ";" : "") + _cityName[i] + "," + String(_cityLat[i], 4) + "," + String(_cityLon[i], 4);
+    return out;
+}
 
 void AppWeather::_cityInfo(int i, String& name, float& lat, float& lon) const {
-    if (NUM_CITIES) { name = CITIES[i].name; lat = CITIES[i].lat; lon = CITIES[i].lon; return; }
-    name = _storage ? _storage->getCityName() : String("");   // the city from the setup portal
-    lat = _storage ? _storage->getLatitude() : 0;
-    lon = _storage ? _storage->getLongitude() : 0;
+    name = _cityName[i]; lat = _cityLat[i]; lon = _cityLon[i];
 }
 
 void AppWeather::onEnter() {
@@ -47,7 +83,7 @@ void AppWeather::update() {
 
 void AppWeather::backgroundUpdate() {
     bool ok; const char* body;
-    if (_fetchCity >= 0 && NetFetch::take(FetchOwner::WEATHER, ok, body)) {
+    if (NetFetch::take(FetchOwner::WEATHER, ok, body) && _fetchCity >= 0) {   // -1: city list changed meanwhile
         if (ok) _parse(_data[_fetchCity], body);
         if (_forceCity == _fetchCity) _forceCity = -1;
         _fetchCity = -1;
