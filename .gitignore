@@ -8,3 +8,4 @@
 .DS_Store
 include/local_config.h
 tools/face_preview/out/
+__pycache__/
