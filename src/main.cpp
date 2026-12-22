@@ -82,6 +82,14 @@ void setup() {
     // Apply initial settings
     g_display.setBrightness(g_storage.getBrightness());
     g_display.setFlip(g_storage.getDisplayFlip());
+
+    // Boot logo: eyes open, the name drops in (1.7 s)
+    for (unsigned long t0 = millis(), t = 0; t <= DisplayManager::BOOT_LOGO_MS; t = millis() - t0) {
+        g_display.clear();
+        g_display.drawBootLogo(t);
+        g_display.show();
+        delay(FRAME_TIME_MS);
+    }
     
     g_touch.begin();
     NetFetch::begin();
@@ -111,38 +119,7 @@ void setup() {
 
 // Corner icon at (119, 8) showing what letting go will do. Phases by hold time:
 //   ring filling -> check (select) -> arrow (back) -> cross (cancel). Face: heart instead of arrow.
-enum class HoldIcon { RING, CHECK, BACK, CANCEL, HEART };
-
-static void drawHoldIcon(HoldIcon icon, float p) {
-    Adafruit_SSD1306& d = g_display.display();
-    const int cx = 119, cy = 8, r = 6;
-    d.fillCircle(cx, cy, r + 2, SSD1306_BLACK);
-    if (icon == HoldIcon::RING) {
-        d.drawCircle(cx, cy, r, SSD1306_WHITE);
-        for (float a = 0; a < p * 2 * PI; a += 0.12f)   // clockwise from 12 o'clock
-            d.drawLine(cx, cy, cx + (int)roundf(sinf(a) * r), cy - (int)roundf(cosf(a) * r), SSD1306_WHITE);
-        return;
-    }
-    if (icon == HoldIcon::CANCEL) {   // hollow: letting go does nothing
-        d.drawCircle(cx, cy, r, SSD1306_WHITE);
-        d.drawLine(cx - 3, cy - 3, cx + 3, cy + 3, SSD1306_WHITE);
-        d.drawLine(cx - 3, cy + 3, cx + 3, cy - 3, SSD1306_WHITE);
-        return;
-    }
-    d.fillCircle(cx, cy, r, SSD1306_WHITE);
-    if (icon == HoldIcon::CHECK) {
-        d.drawLine(cx - 3, cy, cx - 1, cy + 2, SSD1306_BLACK);
-        d.drawLine(cx - 1, cy + 2, cx + 3, cy - 2, SSD1306_BLACK);
-    } else if (icon == HoldIcon::BACK) {
-        d.drawLine(cx - 3, cy, cx + 3, cy, SSD1306_BLACK);
-        d.drawLine(cx - 3, cy, cx, cy - 3, SSD1306_BLACK);
-        d.drawLine(cx - 3, cy, cx, cy + 3, SSD1306_BLACK);
-    } else {   // heart
-        d.fillCircle(cx - 2, cy - 1, 2, SSD1306_BLACK);
-        d.fillCircle(cx + 2, cy - 1, 2, SSD1306_BLACK);
-        d.fillTriangle(cx - 4, cy, cx + 4, cy, cx, cy + 4, SSD1306_BLACK);
-    }
-}
+static void drawHoldIcon(HoldIcon icon, float p) { g_display.drawHoldIcon(icon, p); }
 
 // Does "hold to the check, let go" do anything on the current screen?
 static bool screenHasSelect() {
