@@ -60,7 +60,7 @@
 
 // India info feed served by server/feed.py on the Pi (set the real URL in local_config.h)
 // Weather cities, e.g. in local_config.h:
-//   #define WEATHER_CITIES {"Bhopal", 23.2599f, 77.4126f}, {"Noida", 28.5355f, 77.3910f}
+//   #define WEATHER_CITIES {"Mumbai", 19.0760f, 72.8777f}, {"Pune", 18.5204f, 73.8567f}
 // Without it, Weather uses the one city saved in the Wi-Fi setup portal.
 
 // Wi-Fi updates (ArduinoOTA) turn on only when local_config.h sets a password:
