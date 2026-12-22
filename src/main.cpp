@@ -2,6 +2,7 @@
 // DeskBuddy — Main Application Entry
 // ============================================================================
 #include <Arduino.h>
+#include <ArduinoOTA.h>
 #include "config.h"
 #include "display_manager.h"
 #include "touch_input.h"
@@ -38,6 +39,28 @@ AppSettings     appSettings;
 
 // Current state
 AppID g_currentApp = AppID::FACE;
+
+#ifdef OTA_PASSWORD
+// Updates over Wi-Fi. handle() blocks while a transfer runs, so the callbacks draw directly.
+static void otaScreen(const char* msg, int pct) {
+    g_display.clear();
+    g_display.drawCenteredText(msg, 18, 1);
+    if (pct >= 0) g_display.drawProgressBar(14, 34, 100, 8, pct);
+    g_display.show();
+}
+
+static void otaBegin() {
+    ArduinoOTA.setHostname("deskbuddy");
+    ArduinoOTA.setPassword(OTA_PASSWORD);
+    ArduinoOTA.onStart([]() { otaScreen("UPDATING", 0); });
+    ArduinoOTA.onProgress([](unsigned int done, unsigned int total) {
+        otaScreen("UPDATING", total ? done * 100 / total : 0);
+    });
+    ArduinoOTA.onEnd([]() { otaScreen("RESTARTING", 100); });
+    ArduinoOTA.onError([](ota_error_t) { otaScreen("UPDATE FAILED", -1); delay(1500); });
+    ArduinoOTA.begin();
+}
+#endif
 
 void setup() {
     Serial.begin(115200);
@@ -217,7 +240,14 @@ void loop() {
     if (g_wifi.isConnected() != wasOnline) {
         wasOnline = g_wifi.isConnected();
         if (wasOnline) g_face.onWifiConnect();
+#ifdef OTA_PASSWORD
+        static bool otaUp = false;
+        if (wasOnline && !otaUp) { otaBegin(); otaUp = true; }
+#endif
     }
+#ifdef OTA_PASSWORD
+    if (wasOnline) ArduinoOTA.handle();
+#endif
 
     // 3. Read touch every pass (not once per frame) so games and taps feel instant
     static TouchEvent pending[4];

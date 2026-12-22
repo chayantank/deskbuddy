@@ -74,6 +74,20 @@ This project is built using **PlatformIO**.
    pio run -t upload
    ```
 
+### Updates over Wi-Fi
+
+After the first USB flash, updates can go over Wi-Fi. Add to `include/local_config.h` (git-ignored):
+
+```c
+#define OTA_PASSWORD  "pick-a-password"
+#define OTA_DEVICE_IP "192.168.x.x"      // the buddy's IP
+#define OTA_RELAY     "user@host"        // optional: ssh host on the buddy's LAN, if your computer isn't
+```
+
+Then run `./tools/ota.sh`. The screen shows a progress bar and the buddy restarts; settings and Wi-Fi are kept.
+Without `OTA_PASSWORD` set, Wi-Fi updates stay off. Moving from the older single-slot layout needs one USB flash
+(`pio run -t upload` writes the new partition table).
+
 ---
 
 ## India Info Feed (runs on a Raspberry Pi / any always-on Linux box)

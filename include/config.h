@@ -63,6 +63,9 @@
 //   #define WEATHER_CITIES {"Bhopal", 23.2599f, 77.4126f}, {"Noida", 28.5355f, 77.3910f}
 // Without it, Weather uses the one city saved in the Wi-Fi setup portal.
 
+// Wi-Fi updates (ArduinoOTA) turn on only when local_config.h sets a password:
+//   #define OTA_PASSWORD "..."
+
 #ifndef FEED_BASE
 #define FEED_BASE               "http://x.x.x.x:8450"
 #endif
