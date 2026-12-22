@@ -37,14 +37,18 @@ private:
     AppID _returnApp = AppID::FACE;
     DisplayManager* _dm = nullptr;
     bool _active = false;
-    
+
+    int32_t _target = 0;          // item counter, never wraps (index = _target mod count)
+    float _pos = 0, _vel = 0;     // carousel position in items, sprung toward _target
+    float _tail = 0;              // page indicator tail, trails _pos
     int8_t _currentIndex = 0;
-    float _scrollOffset = 0.0f; // For smooth scrolling
-    float _targetScrollOffset = 0.0f;
-    
+
     AppID _selectedApp = AppID::NONE;
-    
+    AppID _openApp = AppID::NONE; // chosen, zoom animation still playing
+    unsigned long _openAt = 0;
+
     unsigned long _lastInteractionTime = 0;
-    
-    void _drawCarousel();
+    unsigned long _shownAt = 0, _changedAt = 0, _lastTick = 0;
+
+    void _drawIcon(int idx, int16_t cx, int16_t cy, float scale, bool live, unsigned long t);
 };
