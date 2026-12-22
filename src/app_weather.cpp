@@ -251,7 +251,8 @@ void AppWeather::_renderCurrent(const char* name) {
 
     if (w.aqi >= 0) {   // India AQI; inverted pill when Poor or worse, its edge breathing slowly
         y = 46 + UI::rise(t0, 3);
-        snprintf(buf, sizeof(buf), "AQI %d %s", w.aqi, w.aqiCat);
+        // "~" = estimated: Open-Meteo's modelled air quality, not a CPCB station reading
+        snprintf(buf, sizeof(buf), "AQI ~%d %s", w.aqi, w.aqiCat);
         bool bad = w.aqi > 200;
         int tw = _dm->iconTextWidth(buf), px = (SCREEN_W - tw) / 2;
         if (bad) {

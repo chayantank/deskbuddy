@@ -180,6 +180,19 @@ void WifiManager::update() {
             }
         }
     } 
+    else if (_state == WifiState::CONNECTED) {
+        // The core's auto-reconnect gives up if the router is off for long (power cut): retry ourselves.
+        static unsigned long lostAt = 0, lastTry = 0;
+        if (WiFi.status() == WL_CONNECTED) lostAt = 0;
+        else if (!lostAt) lostAt = millis();
+        else if (millis() - lostAt > 30000 && millis() - lastTry > 60000) {
+            lastTry = millis();
+            Serial.println("WiFi lost, reconnecting");
+            String pass = _storage->getWifiPass();
+            WiFi.disconnect();
+            WiFi.begin(_storage->getWifiSSID().c_str(), pass.length() ? pass.c_str() : NULL);
+        }
+    }
     else if (_state == WifiState::FAILED) {
         if (WiFi.status() == WL_CONNECTED) _state = WifiState::CONNECTED;
         else if (millis() - _connectStartTime > 60000) {
