@@ -42,3 +42,14 @@ if [ -f out/weather.json ] && [ -f out/server.json ]; then
   magick montage out/screens/*.pbm -tile 3x -geometry 384x192+4+4 -filter point -background '#444' out/screens.png && magick out/screens.png -negate out/screens.png
   echo "out/screens.png"
 fi
+# Games list + all four games, driven by scripted touches (out/games_<name>.png)
+G="$P/.pio/libdeps/esp32c3/Adafruit GFX Library"
+c++ -std=c++17 -O1 -w -DARDUINO=100 -Ishim -I$P/include -I"$G" -o out/games_preview games_preview.cpp \
+    $P/src/app_games.cpp $P/src/game_*.cpp $P/src/face_renderer.cpp $P/src/display_manager.cpp "$G/Adafruit_GFX.cpp"
+rm -rf out/games && mkdir -p out/games && out/games_preview out/games
+for g in out/games/*/; do
+  for f in $g*.pbm; do magick "$f" -negate -filter point -resize 300% -bordercolor '#333' -border 2 -gravity south -background black \
+      -fill white -splice 0x16 -font /System/Library/Fonts/Helvetica.ttc -pointsize 13 -annotate +0+1 "$(basename "$f" .pbm)" "${f%.pbm}.png"; done
+  magick montage $g*.png -tile 3x -geometry +6+6 -background black out/games_$(basename $g).png
+  echo out/games_$(basename $g).png
+done
