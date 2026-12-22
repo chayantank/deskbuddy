@@ -3,7 +3,10 @@
 set -e
 cd "$(dirname "$0")"
 P=../..; D=$P/.pio/libdeps/esp32c3
-G="$D/Adafruit GFX Library"; [ -d "$G/src" ] && G="$G/src"   # GFX 2.x keeps its sources in src/
+# The firmware's copy: PlatformIO puts the 1.x that platformio.ini asks for in "...@1.x" when another
+# library pulled the newest (2.x, sources in src/) into the plain folder
+G=$(ls -d "$D"/Adafruit\ GFX\ Library@1* 2>/dev/null | tail -1); [ -n "$G" ] || G="$D/Adafruit GFX Library"
+[ -d "$G/src" ] && G="$G/src"
 J=$D/ArduinoJson/src
 mkdir -p out/sheet out/anim && rm -f out/sheet/* out/anim/*
 c++ -std=c++17 -O1 -w -DARDUINO=100 -Ishim -I$P/include -I"$G" -o out/preview preview.cpp \
