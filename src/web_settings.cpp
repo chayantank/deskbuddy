@@ -9,6 +9,7 @@
 #include "menu_system.h"
 #include "app_clock.h"
 #include "app_weather.h"
+#include "app_settings.h"
 
 extern DisplayManager g_display;
 extern Storage g_storage;
@@ -16,6 +17,7 @@ extern FaceRenderer g_face;
 extern MenuSystem g_menu;
 extern AppClock appClock;
 extern AppWeather appWeather;
+extern AppSettings appSettings;
 extern AppID g_currentApp;
 void switchApp(AppID newApp);
 
@@ -177,6 +179,7 @@ static void handleSave() {
         g_storage.setCities(list);
         appWeather.reloadCities();
     }
+    appSettings.reloadValues();
     sendState();
 }
 

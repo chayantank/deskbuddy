@@ -16,6 +16,7 @@ public:
     void begin(DisplayManager* dm, Storage* storage, WifiManager* wifi, FaceRenderer* face = nullptr);
     
     void onEnter();
+    void reloadValues();
     void onExit();
     void update();
     void render();

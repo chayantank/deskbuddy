@@ -2,10 +2,12 @@
 # Build the native preview and render out/sheet.png (all expressions) and out/anim.gif
 set -e
 cd "$(dirname "$0")"
-P=../..; L=$P/.pio/libdeps/esp32c3/Adafruit\ GFX\ Library
+P=../..; D=$P/.pio/libdeps/esp32c3
+G="$D/Adafruit GFX Library"; [ -d "$G/src" ] && G="$G/src"   # GFX 2.x keeps its sources in src/
+J=$D/ArduinoJson/src
 mkdir -p out/sheet out/anim && rm -f out/sheet/* out/anim/*
-c++ -std=c++17 -O1 -w -DARDUINO=100 -Ishim -I$P/include -I"$L" -o out/preview preview.cpp \
-    $P/src/face_renderer.cpp $P/src/display_manager.cpp "$L/Adafruit_GFX.cpp"
+c++ -std=c++17 -O1 -w -DARDUINO=100 -Ishim -I$P/include -I"$G" -o out/preview preview.cpp \
+    $P/src/face_renderer.cpp $P/src/display_manager.cpp "$G/Adafruit_GFX.cpp"
 c++ -std=c++17 -w -DARDUINO=100 -Ishim -I$P/include -o out/touch_test touch_test.cpp $P/src/touch_input.cpp && out/touch_test
 out/preview sheet out/sheet && out/preview anim out/anim
 cd out
@@ -20,8 +22,8 @@ magick -delay 3.33 anim/*.pbm -negate -scale 300% -layers Optimize anim.gif
 echo "out/sheet.png out/anim.gif"
 cd ..
 # Menu, boot logo, hold icons, transitions
-c++ -std=c++17 -O1 -w -DARDUINO=100 -Ishim -I$P/include -I"$L" -o out/menu_preview menu_preview.cpp \
-    $P/src/menu_system.cpp $P/src/display_manager.cpp "$L/Adafruit_GFX.cpp"
+c++ -std=c++17 -O1 -w -DARDUINO=100 -Ishim -I$P/include -I"$G" -o out/menu_preview menu_preview.cpp \
+    $P/src/menu_system.cpp $P/src/display_manager.cpp "$G/Adafruit_GFX.cpp"
 rm -rf out/ui && mkdir -p out/ui && out/menu_preview out/ui
 for s in boot menu hold trans; do
   magick montage out/ui/$s/*.pbm -tile 4x -geometry 256x128+4+4 -filter point -background '#444' out/$s.png && magick out/$s.png -negate out/$s.png
@@ -30,17 +32,15 @@ magick -delay 3.33 out/ui/anim/*.pbm -negate -scale 300% -layers Optimize out/ui
 echo "out/boot.png out/menu.png out/hold.png out/trans.png out/ui.gif"
 # India Info pages, rendered from a saved feed (fetch one with: curl http://<pi>:8450/feed > out/feed.json)
 if [ -f out/feed.json ]; then
-  L=$P/.pio/libdeps/esp32c3
   c++ -std=c++17 -O1 -w -DARDUINO=100 -DARDUINOJSON_ENABLE_ARDUINO_STRING=0 -DARDUINOJSON_ENABLE_ARDUINO_STREAM=0 \
       -DARDUINOJSON_ENABLE_ARDUINO_PRINT=0 -DARDUINOJSON_ENABLE_PROGMEM=0 -DARDUINOJSON_ENABLE_STD_STREAM=1 \
-      -Ishim -I$P/include -I"$L/Adafruit GFX Library" -I$L/ArduinoJson/src -o out/info_preview info_preview.cpp net_fetch_shim.cpp \
-      $P/src/app_world_info.cpp $P/src/ui_kit.cpp $P/src/display_manager.cpp "$L/Adafruit GFX Library/Adafruit_GFX.cpp"
+      -Ishim -I$P/include -I"$G" -I$J -o out/info_preview info_preview.cpp net_fetch_shim.cpp \
+      $P/src/app_world_info.cpp $P/src/ui_kit.cpp $P/src/display_manager.cpp "$G/Adafruit_GFX.cpp"
   mkdir -p out/info && rm -f out/info/*.pbm && out/info_preview out/feed.json out/info
   magick montage out/info/*.pbm -tile 4x -geometry 256x128+4+4 -filter point -background '#444' out/info.png && magick out/info.png -negate out/info.png
   echo "out/info.png"
 fi
 # Settings list (no data needed)
-G="$P/.pio/libdeps/esp32c3/Adafruit GFX Library"
 c++ -std=c++17 -O1 -w -DARDUINO=100 -Ishim -I$P/include -I"$G" -o out/settings_preview settings_preview.cpp \
     $P/src/app_settings.cpp $P/src/ui_kit.cpp $P/src/face_renderer.cpp $P/src/display_manager.cpp "$G/Adafruit_GFX.cpp"
 mkdir -p out/settings && rm -f out/settings/*.pbm && out/settings_preview out/settings
@@ -51,9 +51,9 @@ echo "out/settings.png"
 if [ -f out/weather.json ] && [ -f out/server.json ]; then
   c++ -std=c++17 -O1 -w -DARDUINO=100 -DARDUINOJSON_ENABLE_ARDUINO_STRING=0 -DARDUINOJSON_ENABLE_ARDUINO_STREAM=0 \
       -DARDUINOJSON_ENABLE_ARDUINO_PRINT=0 -DARDUINOJSON_ENABLE_PROGMEM=0 -DARDUINOJSON_ENABLE_STD_STREAM=1 \
-      -Ishim -I$P/include -I"$L/Adafruit GFX Library" -I$L/ArduinoJson/src -o out/screens_preview screens_preview.cpp net_fetch_shim.cpp \
+      -Ishim -I$P/include -I"$G" -I$J -o out/screens_preview screens_preview.cpp net_fetch_shim.cpp \
       $P/src/app_weather.cpp $P/src/app_server.cpp $P/src/app_clock.cpp $P/src/ui_kit.cpp $P/src/face_renderer.cpp $P/src/display_manager.cpp \
-      "$L/Adafruit GFX Library/Adafruit_GFX.cpp"
+      "$G/Adafruit_GFX.cpp"
   mkdir -p out/screens && rm -f out/screens/*.pbm && out/screens_preview out/weather.json out/server.json out/screens
   for t in w:weather s:server c:clock; do   # one sheet per app, 2x so single pixels stay visible
     magick montage out/screens/${t%%:*}*.pbm -tile 4x -geometry 256x128+4+4 -filter point -background '#444' out/${t#*:}.png && magick out/${t#*:}.png -negate out/${t#*:}.png
@@ -61,7 +61,6 @@ if [ -f out/weather.json ] && [ -f out/server.json ]; then
   echo "out/weather.png out/server.png out/clock.png"
 fi
 # Games list + all four games, driven by scripted touches (out/games_<name>.png)
-G="$P/.pio/libdeps/esp32c3/Adafruit GFX Library"
 c++ -std=c++17 -O1 -w -DARDUINO=100 -Ishim -I$P/include -I"$G" -o out/games_preview games_preview.cpp \
     $P/src/app_games.cpp $P/src/game_*.cpp $P/src/face_renderer.cpp $P/src/display_manager.cpp "$G/Adafruit_GFX.cpp"
 rm -rf out/games && mkdir -p out/games && out/games_preview out/games

@@ -17,6 +17,11 @@ void AppSettings::onEnter() {
     _enterAt = millis();
     _sel.snap(0); _scroll.snap(0);
     _scroll.spring = false;
+    reloadValues();
+}
+
+// Also called when the phone settings page saves, so an open Settings screen shows the new values
+void AppSettings::reloadValues() {
     if (_storage) {
         _autoCycle = _storage->getAutoCycle();
         _brightness = _storage->getBrightness();
