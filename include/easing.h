@@ -55,6 +55,27 @@ inline float easeOutBack(float t) {
     return 1.0f + c3 * powf(t - 1.0f, 3.0f) + c1 * powf(t - 1.0f, 2.0f);
 }
 
+// Cubic ease-out (fast start, soft landing): entrances
+inline float easeOutCubic(float t) {
+    float u = 1.0f - t;
+    return 1.0f - u * u * u;
+}
+
+// Cubic ease-in (slow start, fast end): exits, zooms
+inline float easeInCubic(float t) {
+    return t * t * t;
+}
+
+// Damped spring toward target; call every frame with dt in seconds.
+// zeta < 1 overshoots a little (0.55 ~ 12%), omega sets the speed (18 settles in ~0.4 s).
+inline void spring(float& x, float& v, float target, float dt, float omega = 18.0f, float zeta = 0.55f) {
+    for (int i = 0; i < 2; i++) {   // two half steps keep it stable at low frame rates
+        float h = dt * 0.5f;
+        v += (-omega * omega * (x - target) - 2.0f * zeta * omega * v) * h;
+        x += v * h;
+    }
+}
+
 // Interpolate between two values with easing
 inline float lerp(float from, float to, float t) {
     return from + (to - from) * t;
