@@ -1,42 +1,26 @@
-# DeskBuddy — Open Source ESP32-C3 Desk Companion (v1.2.0)
+# DeskBuddy
 
-DeskBuddy is a fully open-source, ultra-fluid customizable firmware for the ESP32-C3 Super Mini paired with a 0.96" SSD1306 OLED display and a TTP223 capacitive touch sensor. It serves as a dynamic, interactive desktop companion competing with commercial companions (Vector/Emo/Desktop Buddy), featuring 19 procedurally animated expressions, eye style customizations (Classic Oval, Vector Square, Emo Neon, Cyber Dot), a captive portal for easy WiFi setup with city geocoding, screen-wide jumbo clock faces, live weather data, India-specific world APIs (24K Gold Price, India Sports, Headlines, Crypto), and touch mini-games.
+A small desk pet for the ESP32-C3, with an OLED screen and one touch pad. It has 32 moods, tells the time and the weather, reads you Indian market and news headlines, and plays four small games.
 
-This project was built as a zero-latency, open-source alternative to closed-source desktop companions, providing superior animation fluidity, a robust UI, and zero reliance on paid API keys.
+![DeskBuddy's face changing from happy to sleepy](docs/faces.gif)
 
----
+*Drawn by the firmware's own code, rendered on a computer with [`tools/face_preview`](tools/face_preview).*
 
-## ✨ What's New in v1.2.0
+## What it does
 
-- 🤖 **Competition-Grade Pet Expressions & Custom Eye Styles**:
-  - 19 procedurally animated expressions including `PARTY`, `CHILL`, `LOVE`, `ANNOYED`, `SKEPTICAL`, and `SURPRISED`.
-  - **4 Selectable Eye Styles**: `Classic Oval`, `Vector Square` (Anki Vector style), `Neon Outline` (Emo style), and `Cyber Dot` (Matrix style), switchable live in Settings.
-  - Micro-animations: Soft breathing idle pulsation and dynamic eyebrow physics.
-- 🕒 **Screen-Wide Jumbo Digital Clock Mode**:
-  - Full-width jumbo time display using `ClockFont24pt7b` font with animated blinking colon, live day/date header, and smooth seconds progress track.
-  - NVS storage persistence for preferred clock face.
-  - **Pomodoro Timer (25 min)** & 7 timer presets (1m, 3m, 5m, 10m, 15m, 25m, 60m).
-- 📰 **India-Specific & Global Live Data Feeds**:
-  - **24K Gold Price**: Live rate in **₹/10g** (INR) & **$/oz** (USD).
-  - **India Sports News**: Live Cricket & Sports headlines with smooth marquee scrolling.
-  - **India National News**: Top headlines from India.
-  - **Tech News**: Technology stories.
-  - **Crypto Live Rates**: Bitcoin (BTC) & Ethereum (ETH) prices.
-  - **Quotes & Facts**: Inspirational quotes & random facts.
-- 📍 **City Location Geocoding**: Enter any city name in the WiFi setup portal (e.g. *Delhi, Mumbai, Bangalore, London, NYC, Tokyo*) to automatically geocode weather coordinates.
+- **Face:** 32 expressions drawn in code, with 4 eye styles. Pet it and it reacts. Leave it alone and it falls asleep.
+- **Clock:** digital, analog, binary, stopwatch, timer (1, 5, 10, 25 or 60 minutes) and Pomodoro.
+- **Weather:** current conditions, a 3-day forecast and India's air quality scale.
+- **Info:** 9 pages with gold, markets, news and a quote.
+- **Games:** Dino Runner, Flappy, Stack and Reaction Time. High scores are saved.
+- **One touch pad for everything:** tap, or hold and let go. A small icon always shows what letting go will do.
+- **Setup without a computer:** join the `DeskBuddy-Setup` hotspot (its password is on the screen) and enter your Wi-Fi. Setup knows 16 large cities. To choose any other city, use the [settings page](#settings-from-your-phone) afterwards.
 
----
+![All 32 expressions](docs/all-faces.png)
 
-## Features
+![The four games: Dino Runner, Flappy, Stack and Reaction Time](docs/games.png)
 
-- **Procedural Face Engine:** 19 fluidly animated expressions. No bitmap bloat, resulting in tiny flash footprint and smooth 30+ FPS animation.
-- **Single-Touch Navigation:** Full menu and OS navigation using a single TTP223 capacitive touch sensor (tap, hold-and-let-go, with a corner icon that shows what letting go will do).
-- **Captive Portal Setup:** Broadcasts `DeskBuddy-Setup` AP on first boot for browser configuration of WiFi credentials and city location.
-- **5 Clock Modes:** Screen-Wide Digital, Analog Watch, Binary BCD, Millisecond Stopwatch, and Countdown/Pomodoro Timer.
-- **Live Weather:** Free integration with Open-Meteo for current conditions and 3-day forecasting.
-- **India Info App:** 9 pages (gold, markets, market mood, five news feeds, quote) from the Pi feed service.
-- **4 Mini-Games:** Dino Runner, Flappy, Stack, and Reaction Time with NVS flash high scores.
-- **Persistent Settings:** Adjust brightness, 12/24h format, screen flipping, eye styles, and sleep timeouts.
+Weather, Info and Server need the small feed program in `server/feed.py`, running on a Raspberry Pi or another Linux computer on the same network. The face, clock and games work without it. No paid API keys are needed.
 
 ---
 
@@ -45,7 +29,7 @@ This project was built as a zero-latency, open-source alternative to closed-sour
 1. **ESP32-C3 Super Mini:** (Or equivalent ESP32-C3 board)
 2. **0.96" I2C OLED Display:** SSD1306 (128x64 resolution, 0x3C address)
 3. **TTP223 Capacitive Touch Sensor:** Single digital pin touch input
-4. **Enclosure:** Any 3D printed desktop robot case
+4. **Case:** I use the 3D-printed mini retro computer from [Tinytosh](https://makerworld.com/en/models/2270326-tinytosh-mini-retro-pc-smart-wifi-display-esp32) by Vladimir Gitsarev. It snaps together without screws. Download it from the author's page.
 
 ### Wiring
 
@@ -133,6 +117,10 @@ A ring fills before the first icon appears. Screens with nothing to select (cloc
 - **Settings:** tap = next row, ✓ = change it. Reset WiFi and Factory Rst ask "Sure?" first.
 
 ---
+
+## Credits
+
+The case is not my design. It is **Tinytosh** by [Vladimir Gitsarev](https://github.com/VladimirGitsarev): [3D model on MakerWorld](https://makerworld.com/en/models/2270326-tinytosh-mini-retro-pc-smart-wifi-display-esp32), [project on GitHub](https://github.com/VladimirGitsarev/Tinytosh). Tinytosh also has its own firmware. DeskBuddy's firmware is separate.
 
 ## License
 
