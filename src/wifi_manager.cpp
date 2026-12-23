@@ -23,7 +23,7 @@ input { width: 100%; padding: 10px; margin: 10px 0; border: 1px solid #333; bord
 input[type=submit] { background: #4CAF50; color: white; border: none; font-weight: bold; cursor: pointer; }
 .note { font-size: 12px; color: #aaa; text-align: center; margin-top: 10px; }
 </style></head><body>
-<h2>🤖 DeskBuddy Setup</h2>
+<h2>DeskBuddy Setup</h2>
 <form action="/save" method="post">
   <label>WiFi SSID</label>
   <input type="text" name="ssid" placeholder="Network Name" required>
